@@ -11841,6 +11841,10 @@
     },
     {
       "type": "SYMBOL",
+      "name": "number"
+    },
+    {
+      "type": "SYMBOL",
       "name": "_ERROR"
     }
   ],

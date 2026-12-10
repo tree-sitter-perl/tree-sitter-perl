@@ -282,6 +282,9 @@ module.exports = grammar({
     $.match_regexp_modifiers,
     $.substitution_regexp_modifiers,
     $.transliteration_modifiers,
+    /* a decimal integer glued to `..`; every other number is the lexer's.
+     * See the scanner. */
+    $.number,
     /* error condition must always be last; we don't use this in the grammar */
     $._ERROR
   ],

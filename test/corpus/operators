@@ -572,6 +572,73 @@ range ops
           (number))))))
 
 ================================================================================
+range ops - an integer glued to the dots stays an integer
+================================================================================
+1..2+3;
+0...$#a-1;
+1_000..2*3;
+012..2+3;
+0x1..2+3;
+1e1..2+3;
+1.5..2+3;
+1.;
+1..2..3;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (number)
+        (number))))
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (arraylen
+          (varname))
+        (number))))
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (number)
+        (number))))
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (number)
+        (number))))
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (number)
+        (number))))
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (number)
+        (number))))
+  (expression_statement
+    (binary_expression
+      (number)
+      (binary_expression
+        (number)
+        (number))))
+  (expression_statement
+    (number))
+  (expression_statement
+    (binary_expression
+      (number)
+      (number)))
+  (ERROR
+    (number)))
+
+================================================================================
 range ops - nonassoc
 ================================================================================
 1 .. 2 .. 3;

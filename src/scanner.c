@@ -117,6 +117,7 @@ enum TokenType {
   TOKEN_M_MODIFIERS,
   TOKEN_S_MODIFIERS,
   TOKEN_TR_MODIFIERS,
+  TOKEN_NUMBER,
   /* error condition is always last */
   TOKEN_ERROR
 };
@@ -1091,6 +1092,21 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     skipped_whitespace = true;
     skip_whitespace(lexer);
     c = lexer->lookahead;
+  }
+
+  /* A decimal integer glued to `..` ends before the dots.  perl's scan_num
+   * takes a `.` as the decimal point only when no second `.` follows it, so
+   * `1..10` and `0...$n` are ranges; the lexer's `1.` form can't look that
+   * byte ahead and would read `1.` and a concatenation.  Every number that
+   * isn't an integer before `..` is left to the lexer.  Taken before anything
+   * can consume input and fall through: a digit is read here or not at all. */
+  if (!is_ERROR && valid_symbols[TOKEN_NUMBER] && c >= '0' && c <= '9') {
+    while ((c >= '0' && c <= '9') || c == '_') ADVANCE_C;
+    MARK_END;
+    if (c != '.') return false;
+    ADVANCE_C;
+    if (c == '.') TOKEN(TOKEN_NUMBER);
+    return false;
   }
 
   /* The same after whitespace: `$a x 3`.  The word is read in the autoquote
