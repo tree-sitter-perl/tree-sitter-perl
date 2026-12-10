@@ -6,6 +6,23 @@ published package versions (npm `tree-sitter-perl`, crates.io
 notes. Releases before 2.0.0 are described on the
 [GitHub releases page](https://github.com/tree-sitter-perl/tree-sitter-perl/releases).
 
+## v2.1.3 — 2026-12-10
+
+A patch release: a scanner fix for ranges whose left side is an integer.
+No node type changes.
+
+- `1..10` read as `1.` concatenated with `10`, and `0..$#a-1` grouped as
+  `(0. . $#a) - 1`: the number token took the first dot of the range.
+  perl takes a `.` as the decimal point only when no second `.` follows
+  it, and so does the scanner now. A decimal integer (digits and `_`)
+  directly before `..` or `...` ends before the dots. Hex, binary, octal,
+  exponent, fraction and version forms never end in a dot and are
+  unchanged, and `1.` alone is still a number.
+- Measured over the 7,014-file benchmark corpus against 2.1.2: 498 trees
+  change, all at the 1,342 integer-before-range sites, and no file gains
+  an error. State counts are unchanged, the mid-edit census is unchanged
+  (436 bad edits), and parsing takes 0.09% more instructions.
+
 ## v2.1.2 — 2026-11-20
 
 A patch release: a scanner fix for valid strings that 2.1.0 reported as
