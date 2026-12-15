@@ -1353,8 +1353,10 @@ module.exports = grammar({
       // is ambiguous — perl parses it as a function call when a `sub vN` is in
       // scope, else as a v-string — so we leave the single-token form a bareword
       // and only claim the unambiguous dotted form (`v5.6.0`), which can't be a
-      // call.  `use`/`package`/`require` keep the permissive `version` token.
-      alias(token(prec(1, /v[0-9][0-9_]*(?:\.[0-9][0-9_]*)+/)), $.version),
+      // call.  A number with two dots or more is a v-string too: `1.0.0` is
+      // "\1\0\0", not 1.0 joined to 0.  `use`/`package`/`require` keep the
+      // permissive `version` token.
+      alias(token(prec(1, /v[0-9][0-9_]*(?:\.[0-9][0-9_]*)+|[0-9][0-9_]*\.[0-9][0-9_]*(?:\.[0-9][0-9_]*)+/)), $.version),
     ),
 
     // we cast these into imaginary tokens to be quote chars with handedness
@@ -1672,8 +1674,9 @@ module.exports = grammar({
     // this permissive form must win so `require v5.26` stays a
     // require_version_expression.  The raised prec also keeps `v5` from lexing
     // as a bareword.
-    // A part may hold `_` after its first digit, as in `v1.2_3`.
-    version: $ => token(prec(2, /v[0-9][0-9_]*(?:\.[0-9][0-9_]*)*|[0-9][0-9_]*(?:\.[0-9][0-9_]*){2,}/)),
+    // A part may hold `_` after its first digit, as in `v1.2_3`. No `{2,}`:
+    // the generator stops it after two, which split `use 5.6.1.2`.
+    version: $ => token(prec(2, /v[0-9][0-9_]*(?:\.[0-9][0-9_]*)*|[0-9][0-9_]*\.[0-9][0-9_]*(?:\.[0-9][0-9_]*)+/)),
 
     _conditionals: $ => choice('if', 'unless'),
     _loops: $ => choice('while', 'until'),

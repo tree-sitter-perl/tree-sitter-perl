@@ -510,6 +510,8 @@ v-string literal in expression position (GR-1)
 ================================================================================
 my $ok = $^V lt v5.6.0;
 my $v = v1.2.3;
+my $w = 1.0.0.1;
+my $f = 1.5 . 0;
 --------------------------------------------------------------------------------
 
 (source_file
@@ -527,7 +529,21 @@ my $v = v1.2.3;
       (variable_declaration
         (scalar
           (varname)))
-      (version))))
+      (version)))
+  (expression_statement
+    (assignment_expression
+      (variable_declaration
+        (scalar
+          (varname)))
+      (version)))
+  (expression_statement
+    (assignment_expression
+      (variable_declaration
+        (scalar
+          (varname)))
+      (binary_expression
+        (number)
+        (number)))))
 
 ================================================================================
 Code dereference &{ EXPR } vs named sub &{name} (GR-3 / tv2)
