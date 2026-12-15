@@ -67,7 +67,8 @@ grammar regex can match one. Degrades to a one-character ERROR node.
       call `Encode::KR::2022_KR::func()`. `Foo::x9` and `Foo::Bar` are fine, so
       it is specifically a *leading* digit in a `::` segment. perl accepts all
       of these. Cover: `test/corpus/statements`.
-- [ ] **`:prototype()` attribute** (4) — `sub getgrent :prototype( ) {}`.
+- [x] **`:prototype()` attribute** (4) — `sub getgrent :prototype( ) {}`.
+      Cover: `test/corpus/subroutines`.
 - [ ] **v-string with `_`** (4) — `v1.2_3`, `\v65.66.6_7`.
 - [ ] **comma before `=>` in anon-hash** (3) — `{ '-and', => [...] }`.
 - [ ] **`@-`/`@+`/`@{…}` punctuation-array interpolation** (3) — `"foo@{-}"`,

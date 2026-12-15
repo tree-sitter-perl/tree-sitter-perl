@@ -1042,9 +1042,12 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
   }
   /* Inside a quote, leading whitespace is content (`" a"`, `' '`); skipping
    * it as an extra drops it from the string and leaves a blank literal with
-   * no content at all. */
+   * no content at all.  So in an attribute value, where `:prototype( )`
+   * would leave nothing but an empty token after the skipped blank, which
+   * the parser does not take. */
   bool wants_quote_content =
-    !is_ERROR && (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT]);
+    !is_ERROR && (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT] ||
+                  valid_symbols[TOKEN_ATTRIBUTE_VALUE]);
   if (!wants_quote_content) crossed_newline = skip_ws_to_eol(lexer);
   /* heredocs override everything, so they must be here before */
   if (valid_symbols[TOKEN_HEREDOC_START]) {
