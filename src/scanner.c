@@ -1966,11 +1966,22 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
       (x_start && c == 'x' && valid_symbols[TOKEN_X_OP] && !is_ERROR)) {
     // we zip until the end of the identifier; then we do a lookeahed to see if it's autoquoted
     x_word = x_start && c == 'x';
+    char word[10];
+    int word_len = 0;
     do {
+      // a non-ASCII character spells no __END__
+      if (word_len < 9) word[word_len++] = c < 128 ? (char)c : '?';
       ADVANCE_C;
       if (isidcont(c)) x_word = false;
     } while (isidcont(c));
+    word[word_len] = 0;
     MARK_END;
+    /* perl quotes `__END__ => 1`, but `=>` on a later line no longer
+     * belongs to the code that `__END__` ends. */
+    if (strcmp(word, "__END__") == 0 || strcmp(word, "__DATA__") == 0) {
+      while (c != '\n' && is_tsp_whitespace(c)) ADVANCE_C;
+      if (c == '\n' || c == '#' || lexer->eof(lexer)) return false;
+    }
     // TODO - carefully check if we got a 2 char quote such that we need to guard against
     // the comment char here - the quoting is space-sensitive so we'll have to track that
     // also
