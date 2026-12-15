@@ -11167,7 +11167,7 @@
     },
     "_special_var_name": {
       "type": "PATTERN",
-      "value": "[0-9]+|\\^([A-Z[?\\^_]|])|\\S"
+      "value": "[0-9]+|\\^[A-Z\\[\\\\\\]?\\^_]|\\S"
     },
     "_ident_special": {
       "type": "CHOICE",

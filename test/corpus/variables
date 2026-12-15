@@ -623,3 +623,29 @@ print "a" if $foreach;
           content: (string_content)))
       condition: (scalar
         (varname)))))
+
+================================================================================
+caret variables of brackets
+================================================================================
+$b[$^]] = $^[ . $^\;
+$^ | 1;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (assignment_expression
+      (array_element_expression
+        (container_variable
+          (varname))
+        (scalar
+          (varname)))
+      (binary_expression
+        (scalar
+          (varname))
+        (scalar
+          (varname)))))
+  (expression_statement
+    (binary_expression
+      (scalar
+        (varname))
+      (number))))

@@ -107,7 +107,7 @@ grammar regex can match one. Degrades to a one-character ERROR node.
 ~~`0o101` new octal~~ · ~~`0x_1234` underscore-after-radix~~ · `s/…\K…/eggnog` (`\K` +
 nonstandard modifier) · `tr` with `\` delimiter · string-bitwise `&.`/`|.` ·
 `delete local @Pkg::{<a b>}` · `for CORE::my $v` · `CORE::__DATA__` ·
-`require;` (no arg) · `$^]` caret var · optional-chaining `?->` + try/catch ·
+`require;` (no arg) · ~~`$^]` caret var~~ · optional-chaining `?->` + try/catch ·
 `try … catch X with {}` (Error.pm) · fat-comma in `my(...)` · fileglob `<a'b'>` ·
 `-f ++ $x` · `"$_->@*"` postfix-deref in string · `new Oscalar …` indirect object ·
 `"$x[0]-> [0]"` arrow-space in string · `<<END` as a term · etc. Low ROI each.

@@ -1696,7 +1696,9 @@ module.exports = grammar({
     // the punctuation/number/caret special-variable NAME ($!, $0, $^W). Split out
     // so the ${...} autoquote can use just this — NOT the `$`-prefixed form below,
     // since `${ $foo }` / `${ $/ }` is always a dereference, not an autoquoted name.
-    _special_var_name: $ => /[0-9]+|\^([A-Z[?\^_]|])|\S/,
+    // perl's caret names: $^ and one of A-Z [ \ ] ^ _ ?. A `[` in a class
+    // opens a nested one to the generator, so each bracket is escaped.
+    _special_var_name: $ => /[0-9]+|\^[A-Z\[\\\]?\^_]|\S/,
     _ident_special: $ => choice($._special_var_name, seq('$', $._dollar_ident_zw)),
 
     bareword: $ => prec.dynamic(1, $._bareword),
