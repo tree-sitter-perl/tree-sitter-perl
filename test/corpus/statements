@@ -871,6 +871,72 @@ my $x = Ναμε::Thing->new;
         method: (method)))))
 
 ================================================================================
+qualified name segment starting with a digit
+================================================================================
+package Encode::KR::2022_KR;
+package Foo::9x;
+package Foo::1;
+Foo::9x::f();
+Foo::9x->new;
+Foo::9x::->new;
+print $Foo::9x::var;
+::9x->f;
+print $::9;
+Foo::->new;
+my $x = Foo::;
+--------------------------------------------------------------------------------
+
+(source_file
+  (package_statement
+    name: (package))
+  (package_statement
+    name: (package))
+  (package_statement
+    name: (package))
+  (expression_statement
+    (function_call_expression
+      function: (function)))
+  (expression_statement
+    (method_call_expression
+      invocant: (bareword)
+      method: (method)))
+  (expression_statement
+    (method_call_expression
+      invocant: (bareword)
+      method: (method)))
+  (expression_statement
+    (ambiguous_function_call_expression
+      function: (function)
+      arguments: (scalar
+        (varname))))
+  (expression_statement
+    (method_call_expression
+      invocant: (bareword)
+      method: (method)))
+  (expression_statement
+    (ambiguous_function_call_expression
+      function: (function)
+      arguments: (scalar
+        (varname))))
+  (expression_statement
+    (method_call_expression
+      invocant: (bareword)
+      method: (method)))
+  (expression_statement
+    (assignment_expression
+      left: (variable_declaration
+        variable: (scalar
+          (varname)))
+      right: (bareword))))
+
+================================================================================
+package name cannot start with a digit
+:error
+================================================================================
+1::;
+--------------------------------------------------------------------------------
+
+================================================================================
 format declaration
 ================================================================================
 format STDOUT =
