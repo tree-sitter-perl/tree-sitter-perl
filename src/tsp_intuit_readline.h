@@ -150,11 +150,50 @@ static inline bool tsp_rl_is_filehandle(const char *buf, size_t len) {
   return last_was_word;
 }
 
+/* Does a term start after the `>`?  Then the `>` ends an arrow or a fat
+ * comma, as a glob is no operator.  A word glued to the `>` is a method
+ * (`$op->x`); a word after a blank may be a keyword after a glob (`<*-> or
+ * die`), but `not` starts a term.  At the end of the line, where nothing
+ * shows, an arrow or a fat comma is likelier than such a glob.  A sign
+ * starts the value after a fat comma (`a => -1`), but after an arrow, which
+ * no number may follow, it stays the operator after a glob. */
+static inline bool tsp_rl_term_follows(const char *after, size_t alen,
+                                       bool fat_comma) {
+  size_t i = 0;
+  while (i < alen && tsp_rl_isspace((unsigned char)after[i])) i++;
+  if (i >= alen) return true;
+  unsigned char c = (unsigned char)after[i];
+  unsigned char next = i + 1 < alen ? (unsigned char)after[i + 1] : 0;
+  if (tsp_rl_isalpha(c) || c == '_') {
+    if (i == 0) return true;
+    size_t start = i;
+    while (i < alen && tsp_rl_isword((unsigned char)after[i])) i++;
+    if (i - start == 3 && memcmp(after + start, "not", 3) == 0) return true;
+    return !tsp_rl_is_trailing_keyword(after + start, i - start);
+  }
+  if (c == '-' || c == '+') return fat_comma;
+  if (c == '!') return next != '=' && next != '~';
+  if (c == '<')
+    return next == '<' && i + 2 < alen &&
+           (after[i + 2] == '"' || after[i + 2] == '\'' || after[i + 2] == '~' ||
+            tsp_rl_isalpha((unsigned char)after[i + 2]) || after[i + 2] == '_');
+  return c == '$' || c == '@' || c == '%' || c == '&' || c == '"' ||
+         c == '\'' || c == '\\' || c == '(' || c == '[' || c == '{' ||
+         tsp_rl_isdigit(c);
+}
+
 /* --- the decision ---------------------------------------------------------- */
 static inline bool tsp_is_fileglob(const char *content, size_t clen,
                                    const char *after, size_t alen) {
   /* The empty diamond `<>` (rare here; usually handled before us). */
   if (clen == 0) return true;
+
+  /* (0) the `>` ends an arrow or a fat comma (`CONST < 5.009 && $op->name`,
+   * `CONST < 1, a => 2`) when a term follows it: then it closes nothing.
+   * `<*->;` globs names that end in `-`. */
+  if ((content[clen - 1] == '-' || content[clen - 1] == '=') &&
+      tsp_rl_term_follows(after, alen, content[clen - 1] == '='))
+    return false;
 
   /* (1) operator-word inside the content => relational expression, not glob. */
   if (tsp_rl_content_has_infix_op(content, clen)) return false;

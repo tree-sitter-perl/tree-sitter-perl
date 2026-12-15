@@ -1401,10 +1401,12 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
             // `content`/`clen` already hold the `$ident` prefix from above.
             // Stop at a statement boundary so we don't chase a `>` onto the
             // next line.
+            // A long body keeps its last byte: tsp_is_fileglob reads it.
             while (c != '>' && c != '<' && c != ';' && c != '\n' &&
                    !lexer->eof(lexer)) {
-              if (clen < sizeof(content))
-                content[clen++] = (c < 0x80) ? (char)c : (char)0x7f;
+              char b = (c < 0x80) ? (char)c : (char)0x7f;
+              if (clen < sizeof(content)) content[clen++] = b;
+              else content[clen - 1] = b;
               ADVANCE_C;
             }
 
@@ -1416,7 +1418,10 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
                 after[alen++] = (c < 0x80) ? (char)c : (char)0x7f;
                 ADVANCE_C;
               }
-              if (tsp_is_fileglob(content, clen, after, alen)) {
+              // Only after a term, where the `x` operator may come too, can
+              // `<` be the relational operator; elsewhere it is the glob's.
+              if (!valid_symbols[TOKEN_X_OP] ||
+                  tsp_is_fileglob(content, clen, after, alen)) {
                 lexerstate_push_quote(state, '<');
                 TOKEN(TOKEN_OPEN_FILEGLOB_BRACKET);
               }

@@ -930,6 +930,153 @@ CONST < $a > foo;
       right: (bareword))))
 
 ================================================================================
+the `>` of an arrow or a fat comma closes no fileglob
+================================================================================
+CONST < 5.009 && $op->name;
+f(CONST < 1.5, a => b);
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      left: (relational_expression
+        left: (bareword)
+        right: (number))
+      right: (method_call_expression
+        invocant: (scalar
+          (varname))
+        method: (method))))
+  (expression_statement
+    (function_call_expression
+      function: (function)
+      arguments: (list_expression
+        (relational_expression
+          left: (bareword)
+          right: (number))
+        (autoquoted_bareword)
+        (bareword)))))
+
+================================================================================
+what follows the `>` of an arrow or a fat comma tells it from a glob
+================================================================================
+CONST < 5.009 && $op->x;
+CONST < 5.009 && $op->
+  name;
+f(CONST < 1.5, a => -1, d => \@e, b => not $c);
+my @g = <*-> - 1;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      left: (relational_expression
+        left: (bareword)
+        right: (number))
+      right: (method_call_expression
+        invocant: (scalar
+          (varname))
+        method: (method))))
+  (expression_statement
+    (binary_expression
+      left: (relational_expression
+        left: (bareword)
+        right: (number))
+      right: (method_call_expression
+        invocant: (scalar
+          (varname))
+        method: (method))))
+  (expression_statement
+    (function_call_expression
+      function: (function)
+      arguments: (list_expression
+        (relational_expression
+          left: (bareword)
+          right: (number))
+        (autoquoted_bareword)
+        (unary_expression
+          operand: (number))
+        (autoquoted_bareword)
+        (refgen_expression
+          (array
+            (varname)))
+        (autoquoted_bareword)
+        (logical_not_expression
+          operand: (scalar
+            (varname))))))
+  (expression_statement
+    (assignment_expression
+      left: (variable_declaration
+        variable: (array
+          (varname)))
+      right: (binary_expression
+        left: (fileglob_expression
+          content: (string_content))
+        right: (number)))))
+
+================================================================================
+a glob may end in `-` or `=` when no term follows its `>`
+================================================================================
+my @g = <$dir/*->;
+my @h = <*-> or die;
+my @i = <*=>;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (assignment_expression
+      left: (variable_declaration
+        variable: (array
+          (varname)))
+      right: (fileglob_expression
+        content: (string_content
+          (scalar
+            (varname))))))
+  (expression_statement
+    (lowprec_logical_expression
+      left: (assignment_expression
+        left: (variable_declaration
+          variable: (array
+            (varname)))
+        right: (fileglob_expression
+          content: (string_content)))
+      right: (function)))
+  (expression_statement
+    (assignment_expression
+      left: (variable_declaration
+        variable: (array
+          (varname)))
+      right: (fileglob_expression
+        content: (string_content)))))
+
+================================================================================
+where only a term may come, `<` opens a glob even before a line end
+================================================================================
+my @g = <$dir/*->
+  ;
+my @h = (<*->
+);
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (assignment_expression
+      left: (variable_declaration
+        variable: (array
+          (varname)))
+      right: (fileglob_expression
+        content: (string_content
+          (scalar
+            (varname))))))
+  (expression_statement
+    (assignment_expression
+      left: (variable_declaration
+        variable: (array
+          (varname)))
+      right: (parenthesized_expression
+        (fileglob_expression
+          content: (string_content))))))
+
+================================================================================
 glob-shaped content with a trailing low-prec keyword stays a fileglob (hybrid)
 ================================================================================
 print <$dir/*> or die;
