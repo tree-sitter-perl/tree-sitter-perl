@@ -69,11 +69,13 @@ grammar regex can match one. Degrades to a one-character ERROR node.
       of these. Cover: `test/corpus/statements`.
 - [x] **`:prototype()` attribute** (4) — `sub getgrent :prototype( ) {}`.
       Cover: `test/corpus/subroutines`.
-- [ ] **v-string with `_`** (4) — `v1.2_3`, `\v65.66.6_7`.
+- [x] **v-string with `_`** (4) — `v1.2_3`, `\v65.66.6_7`. Cover:
+      `test/corpus/literals`.
 - [ ] **comma before `=>` in anon-hash** (3) — `{ '-and', => [...] }`.
 - [ ] **`@-`/`@+`/`@{…}` punctuation-array interpolation** (3) — `"foo@{-}"`,
       `qr/A@{-}B/`.
-- [ ] **hex float** (3) — `0x1p60`, `0x0.b17217f7d1cf78p0`.
+- [x] **hex float** (3) — `0x1p60`, `0x0.b17217f7d1cf78p0`, and the binary
+      and octal ones. Cover: `test/corpus/literals`.
 - [ ] **`continue { }` block** (3) — `} continue {…}`.
 - [ ] **apostrophe package separator** (3) — `$main'blurfl`, `$magic'H`.
 - [ ] **`<<` left-shift glued, mis-lexed as heredoc** (2) — `1<<index($x,$_)`,
@@ -102,7 +104,7 @@ grammar regex can match one. Degrades to a one-character ERROR node.
 
 ## Long tail (~33 size-1 gaps)
 
-`0o101` new octal · `0x_1234` underscore-after-radix · `s/…\K…/eggnog` (`\K` +
+~~`0o101` new octal~~ · ~~`0x_1234` underscore-after-radix~~ · `s/…\K…/eggnog` (`\K` +
 nonstandard modifier) · `tr` with `\` delimiter · string-bitwise `&.`/`|.` ·
 `delete local @Pkg::{<a b>}` · `for CORE::my $v` · `CORE::__DATA__` ·
 `require;` (no arg) · `$^]` caret var · optional-chaining `?->` + try/catch ·

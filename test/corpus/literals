@@ -34,6 +34,69 @@ floats
     (number)))
 
 ================================================================================
+0o octal, and a `_` after the prefix
+================================================================================
+0o12_345;
+0O17;
+0x_ff;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (number))
+  (expression_statement
+    (number))
+  (expression_statement
+    (number)))
+
+================================================================================
+floats of a radix take the point only before an exponent
+================================================================================
+0x1.999ap-4;
+0X.8P+1;
+0x1.p1;
+0b1.1p0;
+0o1.1p-1;
+01.1p0;
+0x1.8;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (number))
+  (expression_statement
+    (number))
+  (expression_statement
+    (number))
+  (expression_statement
+    (number))
+  (expression_statement
+    (number))
+  (expression_statement
+    (number))
+  (expression_statement
+    (binary_expression
+      (number)
+      (number))))
+
+================================================================================
+v-strings with underscores
+================================================================================
+my $v = v1.2_3;
+use v5.36_1;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (assignment_expression
+      (variable_declaration
+        (scalar
+          (varname)))
+      (version)))
+  (use_version_statement
+    (version)))
+
+================================================================================
 '' strings
 ================================================================================
 'hello';
