@@ -871,7 +871,9 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     }
   }
 
-  if (!is_ERROR && valid_symbols[TOKEN_GOBBLED_CONTENT]) {
+  /* perl reads the bodies of heredocs begun on the line of `__END__` from
+   * the lines after it; the data starts below them. */
+  if (!is_ERROR && valid_symbols[TOKEN_GOBBLED_CONTENT] && state->heredoc_count == 0) {
     while (!lexer->eof(lexer)) ADVANCE_C;
 
     TOKEN(TOKEN_GOBBLED_CONTENT);

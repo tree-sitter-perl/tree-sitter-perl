@@ -604,3 +604,22 @@ $x foo
   (ERROR
     (scalar
       (varname))))
+
+================================================================================
+heredoc begun on the line of __END__ comes before the data
+================================================================================
+print <<EOT; __END__ x
+body
+EOT
+data
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (heredoc_token)))
+  (eof_marker)
+  (heredoc_content
+    (heredoc_end))
+  (data_section))
