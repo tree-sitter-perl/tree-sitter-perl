@@ -82,8 +82,8 @@ grammar regex can match one. Degrades to a one-character ERROR node.
       `1<<$x` (no space); `1 << index` (spaced) is fine. Scanner heuristic.
 - [ ] **POD directive inside `q{}`/`qq{}`** (2) — a `=head1` at line-start
       inside a quote enters POD mode and eats the rest of the file. **Cascade.**
-- [ ] **`x`-repeat glued to a number** (2) — `$notcomp x10`, `${$x x2}` (no
-      space). There's already an `_x_op` scanner token to extend.
+- [x] **`x`-repeat glued to a number** (2) — `$notcomp x10`, `${$x x2}` (no
+      space). Cover: `test/corpus/operators`.
 - [ ] **custom LHS bareword-block builder** (2) — `with_vars x {…}`,
       `multicall_return {…} $g`.
 - [ ] **given/when** (2) — `given($x){ when(…){} }` (shape-1 recovery only).
