@@ -59,9 +59,10 @@ grammar regex can match one. Degrades to a one-character ERROR node.
       on an innocent line. Highest-value cluster (whole-file recovery).
 - [ ] **statement label before a block close** (6) — `L2:` (or `END:`, `done:`)
       as the last thing before `}`, i.e. a label with no following statement.
-- [ ] **bareword constant before `*` or `/`** (5) — `PI * $_[0]`,
+- [x] **bareword constant before `*` or `/`** (5) — `PI * $_[0]`,
       `DIV_SIZE * (@$cols-1)`. A constant bareword before `*`/`/` is read as a
-      glob/regex (`+`/`-` after a bareword are fine).
+      glob/regex (`+`/`-` after a bareword are fine). `*` with a blank after
+      it multiplies now; `/` already did. Cover: `test/corpus/operators`.
 - [x] **package-name segment starting with a digit** (1+) — `package
       Encode::KR::2022_KR;`, `package Foo::9x;`, and the same in a qualified
       call `Encode::KR::2022_KR::func()`. `Foo::x9` and `Foo::Bar` are fine, so

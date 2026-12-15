@@ -285,6 +285,9 @@ module.exports = grammar({
     /* a decimal integer glued to `..`; every other number is the lexer's.
      * See the scanner. */
     $.number,
+    /* the `*` of a glob: not where a blank after it makes it the
+     * multiplication after a bareword (`K * 2`). See the scanner. */
+    $._glob_star,
     /* error condition must always be last; we don't use this in the grammar */
     $._ERROR
   ],
@@ -1207,7 +1210,7 @@ module.exports = grammar({
     // these need to have higher prec than the equivalent operator symbols
     _HASH_PERCENT: $ => alias(token(prec(2, '%')), '%'), // self-aliasing b/c token
     _SUB_AMPER: $ => alias(token(prec(2, '&')), '&'), // self-aliasing b/c token
-    _GLOB_STAR: $ => alias(token(prec(2, '*')), '*'), // self-aliasing b/c token
+    _GLOB_STAR: $ => alias($._glob_star, '*'),
 
     hash: $ => seq($._HASH_PERCENT, $._var_indirob),
     _declare_hash: $ => seq($._HASH_PERCENT, choice($.varname, $._var_indirob_autoquote)),

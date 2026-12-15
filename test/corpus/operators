@@ -1146,3 +1146,69 @@ has x1 => 1;
       (list_expression
         (autoquoted_bareword)
         (number)))))
+
+================================================================================
+a bareword before a spaced `*` multiplies, a glued `*` opens a glob
+================================================================================
+K * (3 + 1);
+K * @a;
+K * &g;
+f *STDOUT;
+*F = *= ;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      left: (bareword)
+      right: (parenthesized_expression
+        (binary_expression
+          left: (number)
+          right: (number)))))
+  (expression_statement
+    (binary_expression
+      left: (bareword)
+      right: (array
+        (varname))))
+  (expression_statement
+    (binary_expression
+      left: (bareword)
+      right: (function_call_expression
+        function: (function
+          (varname)))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      function: (function)
+      arguments: (glob
+        (varname))))
+  (expression_statement
+    (assignment_expression
+      left: (glob
+        (varname))
+      right: (glob
+        (varname)))))
+
+================================================================================
+a spaced `*` after a builtin filehandle opens a glob
+================================================================================
+print STDOUT * 3;
+print STDERR * $x;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      function: (function)
+      (indirect_object
+        (filehandle))
+      arguments: (glob
+        (varname))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      function: (function)
+      (indirect_object
+        (filehandle))
+      arguments: (glob
+        (varname
+          (scalar
+            (varname)))))))
