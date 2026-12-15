@@ -62,11 +62,11 @@ grammar regex can match one. Degrades to a one-character ERROR node.
 - [ ] **bareword constant before `*` or `/`** (5) — `PI * $_[0]`,
       `DIV_SIZE * (@$cols-1)`. A constant bareword before `*`/`/` is read as a
       glob/regex (`+`/`-` after a bareword are fine).
-- [ ] **package-name segment starting with a digit** (1+) — `package
+- [x] **package-name segment starting with a digit** (1+) — `package
       Encode::KR::2022_KR;`, `package Foo::9x;`, and the same in a qualified
       call `Encode::KR::2022_KR::func()`. `Foo::x9` and `Foo::Bar` are fine, so
       it is specifically a *leading* digit in a `::` segment. perl accepts all
-      of these.
+      of these. Cover: `test/corpus/statements`.
 - [ ] **`:prototype()` attribute** (4) — `sub getgrent :prototype( ) {}`.
 - [ ] **v-string with `_`** (4) — `v1.2_3`, `\v65.66.6_7`.
 - [ ] **comma before `=>` in anon-hash** (3) — `{ '-and', => [...] }`.
