@@ -11121,7 +11121,7 @@
         },
         {
           "type": "PATTERN",
-          "value": "(::)*[_\\p{XID_Start}][\\p{XID_Continue}]*((::)+[_\\p{XID_Start}][\\p{XID_Continue}]*)*(::)*|(::)+",
+          "value": "((::)+[_\\p{XID_Start}0-9]|[_\\p{XID_Start}])[\\p{XID_Continue}]*((::)+[_\\p{XID_Start}0-9][\\p{XID_Continue}]*)*(::)*|(::)+",
           "flags": "v"
         }
       ]
@@ -11141,7 +11141,7 @@
           "type": "RESERVED",
           "content": {
             "type": "PATTERN",
-            "value": "(::)*[_\\p{XID_Start}][\\p{XID_Continue}]*((::)+[_\\p{XID_Start}][\\p{XID_Continue}]*)*(::)*|(::)+",
+            "value": "((::)+[_\\p{XID_Start}0-9]|[_\\p{XID_Start}])[\\p{XID_Continue}]*((::)+[_\\p{XID_Start}0-9][\\p{XID_Continue}]*)*(::)*|(::)+",
             "flags": "v"
           },
           "context_name": "none"
