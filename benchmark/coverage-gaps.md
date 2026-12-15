@@ -94,7 +94,8 @@ grammar regex can match one. Degrades to a one-character ERROR node.
 ## Gold-corpus singletons (the stubborn 4)
 
 - [ ] **C** — `s/ … /x` multiline substitution (Date::Format::Generic).
-- [ ] **E** — `return true() if /\Gtrue/gc` — `\G` anchor after a bareword (Mojo::JSON).
+- [x] **E** — `return true() if /\Gtrue/gc` (Mojo::JSON): not the `\G`, but
+      `true()` read as the boolean keyword. Cover: `test/corpus/functions`.
 - [ ] **F** — `->()` deref-call deep in a nested ternary (DateTime).
 - [ ] **H** — YAML::Tiny: a char-class regex mis-lex cascades the whole file.
 

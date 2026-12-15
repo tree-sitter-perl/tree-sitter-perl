@@ -1098,6 +1098,9 @@ module.exports = grammar({
       // stacks; the _NONASSOC then settles it as a paren call rather than a
       // no-paren call whose first argument is parenthesized.
       seq(field('function', $.function), '(', $._NONASSOC, optional(field('arguments', $._expr)), recoverParen($)),
+      // `true` and `false` are the boolean keywords alone, but a sub of that
+      // name (or builtin::true) when called with parens.
+      seq(field('function', alias(choice('true', 'false'), $.function)), '(', $._NONASSOC, optional(field('arguments', $._expr)), recoverParen($)),
       // The indirect-object call form `FUNC(INDIROB ARGS)` is only valid for the
       // indirob set (print/printf/say/exec/system) — NOT the other builtin
       // list-ops, and not userland subs (perl rejects `myfunc($fh "x")`).
