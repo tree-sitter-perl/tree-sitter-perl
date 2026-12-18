@@ -6,6 +6,40 @@ published package versions (npm `tree-sitter-perl`, crates.io
 notes. Releases before 2.0.0 are described on the
 [GitHub releases page](https://github.com/tree-sitter-perl/tree-sitter-perl/releases).
 
+## v2.1.4 — 2026-12-18
+
+A patch release: eleven fixes for valid Perl that misparsed, contributed by
+pmb0 from [perlier](https://github.com/pmb0/perlier) (#316, #317). No node
+type changes.
+
+- A package-name segment after `::` may start with a digit:
+  `package Encode::KR::2022_KR;`, `Foo::9x->new`, `$::9`.
+- `true(...)` and `false(...)` are calls (`function_call_expression` with a
+  `function` named `true`/`false`); alone they stay a `boolean`.
+- An attribute value keeps its leading blanks: `sub f :prototype( ) {}`.
+- Numbers: `0o17` octals, floats of a radix (`0x1.999ap-4`, `0x1p60`,
+  `0b1.1p0`, `01.1p0`), `0x_1234`, and `_` in v-string parts (`v1.2_3`).
+- A number with two dots or more is a `version` (v-string) anywhere, not
+  only after `use`/`package`/`require`: `1.0.0`, `VERSION => 0.0.3`,
+  `$h{111.107.32}`. `use 5.6.1.2` no longer splits after the third part.
+- `$^]`, `$^[` and `$^\` are variables.
+- `<` after a bareword is the relational operator when its `>` belongs to
+  `->` or `=>` and a term follows it (`CONST < 5.009 && $op->name`); a glob
+  ending in `-` (`<$dir/*->`) is still a glob.
+- `$s x10` is a repetition, as `$s x 10` is.
+- After a bareword, `*` followed by a blank multiplies (`MAX_AGE * 86400`);
+  `f *STDOUT` and `print STDOUT * 3` still take a glob. perl decides by the
+  word's prototype, which a grammar can't see, so `print FH * 3` and a sub
+  without a `()` prototype read as a multiplication too.
+- `__END__`/`__DATA__` followed by a `=>` on a later line ends the code; and
+  heredoc bodies begun on the `__END__` line are read before the data.
+- Measured over the 6,832-file benchmark corpus against 2.1.3: 58 trees
+  change, 31 of them in files that parsed clean before (all checked: digit
+  names, constants before ` * `, bare v-strings), and no file gains an
+  error. States go from 2,368 to 2,377 (the `true(...)` rule). The mid-edit
+  census goes from 405 to 404 bad edits, and parsing takes 0.2% fewer
+  instructions.
+
 ## v2.1.3 — 2026-12-10
 
 A patch release: a scanner fix for ranges whose left side is an integer.
