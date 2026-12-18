@@ -118,6 +118,7 @@ enum TokenType {
   TOKEN_S_MODIFIERS,
   TOKEN_TR_MODIFIERS,
   TOKEN_NUMBER,
+  TOKEN_GLOB_STAR,
   /* error condition is always last */
   TOKEN_ERROR
 };
@@ -870,7 +871,9 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     }
   }
 
-  if (!is_ERROR && valid_symbols[TOKEN_GOBBLED_CONTENT]) {
+  /* perl reads the bodies of heredocs begun on the line of `__END__` from
+   * the lines after it; the data starts below them. */
+  if (!is_ERROR && valid_symbols[TOKEN_GOBBLED_CONTENT] && state->heredoc_count == 0) {
     while (!lexer->eof(lexer)) ADVANCE_C;
 
     TOKEN(TOKEN_GOBBLED_CONTENT);
@@ -1042,9 +1045,12 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
   }
   /* Inside a quote, leading whitespace is content (`" a"`, `' '`); skipping
    * it as an extra drops it from the string and leaves a blank literal with
-   * no content at all. */
+   * no content at all.  So in an attribute value, where `:prototype( )`
+   * would leave nothing but an empty token after the skipped blank, which
+   * the parser does not take. */
   bool wants_quote_content =
-    !is_ERROR && (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT]);
+    !is_ERROR && (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT] ||
+                  valid_symbols[TOKEN_ATTRIBUTE_VALUE]);
   if (!wants_quote_content) crossed_newline = skip_ws_to_eol(lexer);
   /* heredocs override everything, so they must be here before */
   if (valid_symbols[TOKEN_HEREDOC_START]) {
@@ -1107,6 +1113,27 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     ADVANCE_C;
     if (c == '.') TOKEN(TOKEN_NUMBER);
     return false;
+  }
+
+  /* `*` opens a glob where a term may start, but after a bareword that may
+   * be a term itself, a constant above all, a blank after it makes it the
+   * multiplication: `K * 2`, `K * @a`, while `f *STDOUT` stays a glob.  perl
+   * decides by what it knows of the word, blank or not: a constant
+   * multiplies, a list operator or the bareword filehandle of `print FH * 3`
+   * takes a glob.  The scanner knows neither, so the blank decides.  The
+   * slash flag is valid after such a word, but not after STDIN, STDOUT or
+   * STDERR, which are filehandles: `print STDOUT * 3` prints the glob `*3`.
+   * After any such word `**` and `*=` are operators too, while `*=` alone
+   * is the glob of `$=`.  Error recovery takes a glob, as the lexer did
+   * when the star was its token. */
+  if (valid_symbols[TOKEN_GLOB_STAR] && c == '*') {
+    ADVANCE_C;
+    if (valid_symbols[TOKEN_X_OP] && (c == '*' || c == '=')) return false;
+    if (!is_ERROR && valid_symbols[TOKEN_X_OP] &&
+        valid_symbols[NO_TOKEN_SEARCH_SLASH_PLZ] && is_tsp_whitespace(c))
+      return false;
+    MARK_END;
+    TOKEN(TOKEN_GLOB_STAR);
   }
 
   /* The same after whitespace: `$a x 3`.  The word is read in the autoquote
@@ -1398,10 +1425,12 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
             // `content`/`clen` already hold the `$ident` prefix from above.
             // Stop at a statement boundary so we don't chase a `>` onto the
             // next line.
+            // A long body keeps its last byte: tsp_is_fileglob reads it.
             while (c != '>' && c != '<' && c != ';' && c != '\n' &&
                    !lexer->eof(lexer)) {
-              if (clen < sizeof(content))
-                content[clen++] = (c < 0x80) ? (char)c : (char)0x7f;
+              char b = (c < 0x80) ? (char)c : (char)0x7f;
+              if (clen < sizeof(content)) content[clen++] = b;
+              else content[clen - 1] = b;
               ADVANCE_C;
             }
 
@@ -1413,7 +1442,10 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
                 after[alen++] = (c < 0x80) ? (char)c : (char)0x7f;
                 ADVANCE_C;
               }
-              if (tsp_is_fileglob(content, clen, after, alen)) {
+              // Only after a term, where the `x` operator may come too, can
+              // `<` be the relational operator; elsewhere it is the glob's.
+              if (!valid_symbols[TOKEN_X_OP] ||
+                  tsp_is_fileglob(content, clen, after, alen)) {
                 lexerstate_push_quote(state, '<');
                 TOKEN(TOKEN_OPEN_FILEGLOB_BRACKET);
               }
@@ -1963,11 +1995,30 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
       (x_start && c == 'x' && valid_symbols[TOKEN_X_OP] && !is_ERROR)) {
     // we zip until the end of the identifier; then we do a lookeahed to see if it's autoquoted
     x_word = x_start && c == 'x';
+    char word[10];
+    int word_len = 0;
     do {
+      // a non-ASCII character spells no __END__
+      if (word_len < 9) word[word_len++] = c < 128 ? (char)c : '?';
       ADVANCE_C;
+      /* `$s x3`: the operator glued to its count, as without the blank.  Not
+       * where a term may follow too, as after `has` or `return`: perl reads
+       * the word `x1` there. */
+      if (x_word && word_len == 1 && c >= '0' && c <= '9' && valid_symbols[TOKEN_X_OP] &&
+          !valid_symbols[TOKEN_FAT_COMMA_AUTOQUOTED] && !is_ERROR) {
+        MARK_END;
+        TOKEN(TOKEN_X_OP);
+      }
       if (isidcont(c)) x_word = false;
     } while (isidcont(c));
+    word[word_len] = 0;
     MARK_END;
+    /* perl quotes `__END__ => 1`, but `=>` on a later line no longer
+     * belongs to the code that `__END__` ends. */
+    if (strcmp(word, "__END__") == 0 || strcmp(word, "__DATA__") == 0) {
+      while (c != '\n' && is_tsp_whitespace(c)) ADVANCE_C;
+      if (c == '\n' || c == '#' || lexer->eof(lexer)) return false;
+    }
     // TODO - carefully check if we got a 2 char quote such that we need to guard against
     // the comment char here - the quoting is space-sensitive so we'll have to track that
     // also
