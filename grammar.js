@@ -285,6 +285,9 @@ module.exports = grammar({
     /* a decimal integer glued to `..`; every other number is the lexer's.
      * See the scanner. */
     $.number,
+    /* the `*` of a glob: not where a blank after it makes it the
+     * multiplication after a bareword (`K * 2`). See the scanner. */
+    $._glob_star,
     /* error condition must always be last; we don't use this in the grammar */
     $._ERROR
   ],
@@ -1098,6 +1101,9 @@ module.exports = grammar({
       // stacks; the _NONASSOC then settles it as a paren call rather than a
       // no-paren call whose first argument is parenthesized.
       seq(field('function', $.function), '(', $._NONASSOC, optional(field('arguments', $._expr)), recoverParen($)),
+      // `true` and `false` are the boolean keywords alone, but a sub of that
+      // name (or builtin::true) when called with parens.
+      seq(field('function', alias(choice('true', 'false'), $.function)), '(', $._NONASSOC, optional(field('arguments', $._expr)), recoverParen($)),
       // The indirect-object call form `FUNC(INDIROB ARGS)` is only valid for the
       // indirob set (print/printf/say/exec/system) — NOT the other builtin
       // list-ops, and not userland subs (perl rejects `myfunc($fh "x")`).
@@ -1204,7 +1210,7 @@ module.exports = grammar({
     // these need to have higher prec than the equivalent operator symbols
     _HASH_PERCENT: $ => alias(token(prec(2, '%')), '%'), // self-aliasing b/c token
     _SUB_AMPER: $ => alias(token(prec(2, '&')), '&'), // self-aliasing b/c token
-    _GLOB_STAR: $ => alias(token(prec(2, '*')), '*'), // self-aliasing b/c token
+    _GLOB_STAR: $ => alias($._glob_star, '*'),
 
     hash: $ => seq($._HASH_PERCENT, $._var_indirob),
     _declare_hash: $ => seq($._HASH_PERCENT, choice($.varname, $._var_indirob_autoquote)),
@@ -1347,8 +1353,10 @@ module.exports = grammar({
       // is ambiguous — perl parses it as a function call when a `sub vN` is in
       // scope, else as a v-string — so we leave the single-token form a bareword
       // and only claim the unambiguous dotted form (`v5.6.0`), which can't be a
-      // call.  `use`/`package`/`require` keep the permissive `version` token.
-      alias(token(prec(1, /v[0-9]+(?:\.[0-9]+)+/)), $.version),
+      // call.  A number with two dots or more is a v-string too: `1.0.0` is
+      // "\1\0\0", not 1.0 joined to 0.  `use`/`package`/`require` keep the
+      // permissive `version` token.
+      alias(token(prec(1, /v[0-9][0-9_]*(?:\.[0-9][0-9_]*)+|[0-9][0-9_]*\.[0-9][0-9_]*(?:\.[0-9][0-9_]*)+/)), $.version),
     ),
 
     // we cast these into imaginary tokens to be quote chars with handedness
@@ -1666,7 +1674,9 @@ module.exports = grammar({
     // this permissive form must win so `require v5.26` stays a
     // require_version_expression.  The raised prec also keeps `v5` from lexing
     // as a bareword.
-    version: $ => token(prec(2, /v[0-9]+(?:\.[0-9]+)*|[0-9]+(?:\.[0-9]+){2,}/)),
+    // A part may hold `_` after its first digit, as in `v1.2_3`. No `{2,}`:
+    // the generator stops it after two, which split `use 5.6.1.2`.
+    version: $ => token(prec(2, /v[0-9][0-9_]*(?:\.[0-9][0-9_]*)*|[0-9][0-9_]*\.[0-9][0-9_]*(?:\.[0-9][0-9_]*)+/)),
 
     _conditionals: $ => choice('if', 'unless'),
     _loops: $ => choice('while', 'until'),
@@ -1692,7 +1702,9 @@ module.exports = grammar({
     // the punctuation/number/caret special-variable NAME ($!, $0, $^W). Split out
     // so the ${...} autoquote can use just this — NOT the `$`-prefixed form below,
     // since `${ $foo }` / `${ $/ }` is always a dereference, not an autoquoted name.
-    _special_var_name: $ => /[0-9]+|\^([A-Z[?\^_]|])|\S/,
+    // perl's caret names: $^ and one of A-Z [ \ ] ^ _ ?. A `[` in a class
+    // opens a nested one to the generator, so each bracket is escaped.
+    _special_var_name: $ => /[0-9]+|\^[A-Z\[\\\]?\^_]|\S/,
     _ident_special: $ => choice($._special_var_name, seq('$', $._dollar_ident_zw)),
 
     bareword: $ => prec.dynamic(1, $._bareword),

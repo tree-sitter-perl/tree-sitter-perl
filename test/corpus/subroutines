@@ -200,6 +200,29 @@ my $h = sub ($$) :prototype($$) { };
         (block)))))
 
 ================================================================================
+Attribute value of blanks only
+================================================================================
+sub f :prototype( ) { }
+sub g :prototype(	) { }
+--------------------------------------------------------------------------------
+
+(source_file
+  (subroutine_declaration_statement
+    (bareword)
+    (attrlist
+      (attribute
+        (attribute_name)
+        (attribute_value)))
+    (block))
+  (subroutine_declaration_statement
+    (bareword)
+    (attrlist
+      (attribute
+        (attribute_name)
+        (attribute_value)))
+    (block)))
+
+================================================================================
 Signatures
 ================================================================================
 sub bar1 ($arg) { }

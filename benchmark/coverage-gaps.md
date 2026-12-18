@@ -59,28 +59,32 @@ grammar regex can match one. Degrades to a one-character ERROR node.
       on an innocent line. Highest-value cluster (whole-file recovery).
 - [ ] **statement label before a block close** (6) — `L2:` (or `END:`, `done:`)
       as the last thing before `}`, i.e. a label with no following statement.
-- [ ] **bareword constant before `*` or `/`** (5) — `PI * $_[0]`,
+- [x] **bareword constant before `*` or `/`** (5) — `PI * $_[0]`,
       `DIV_SIZE * (@$cols-1)`. A constant bareword before `*`/`/` is read as a
-      glob/regex (`+`/`-` after a bareword are fine).
+      glob/regex (`+`/`-` after a bareword are fine). `*` with a blank after
+      it multiplies now; `/` already did. Cover: `test/corpus/operators`.
 - [x] **package-name segment starting with a digit** (1+) — `package
       Encode::KR::2022_KR;`, `package Foo::9x;`, and the same in a qualified
       call `Encode::KR::2022_KR::func()`. `Foo::x9` and `Foo::Bar` are fine, so
       it is specifically a *leading* digit in a `::` segment. perl accepts all
       of these. Cover: `test/corpus/statements`.
-- [ ] **`:prototype()` attribute** (4) — `sub getgrent :prototype( ) {}`.
-- [ ] **v-string with `_`** (4) — `v1.2_3`, `\v65.66.6_7`.
+- [x] **`:prototype()` attribute** (4) — `sub getgrent :prototype( ) {}`.
+      Cover: `test/corpus/subroutines`.
+- [x] **v-string with `_`** (4) — `v1.2_3`, `\v65.66.6_7`. Cover:
+      `test/corpus/literals`.
 - [ ] **comma before `=>` in anon-hash** (3) — `{ '-and', => [...] }`.
 - [ ] **`@-`/`@+`/`@{…}` punctuation-array interpolation** (3) — `"foo@{-}"`,
       `qr/A@{-}B/`.
-- [ ] **hex float** (3) — `0x1p60`, `0x0.b17217f7d1cf78p0`.
+- [x] **hex float** (3) — `0x1p60`, `0x0.b17217f7d1cf78p0`, and the binary
+      and octal ones. Cover: `test/corpus/literals`.
 - [ ] **`continue { }` block** (3) — `} continue {…}`.
 - [ ] **apostrophe package separator** (3) — `$main'blurfl`, `$magic'H`.
 - [ ] **`<<` left-shift glued, mis-lexed as heredoc** (2) — `1<<index($x,$_)`,
       `1<<$x` (no space); `1 << index` (spaced) is fine. Scanner heuristic.
 - [ ] **POD directive inside `q{}`/`qq{}`** (2) — a `=head1` at line-start
       inside a quote enters POD mode and eats the rest of the file. **Cascade.**
-- [ ] **`x`-repeat glued to a number** (2) — `$notcomp x10`, `${$x x2}` (no
-      space). There's already an `_x_op` scanner token to extend.
+- [x] **`x`-repeat glued to a number** (2) — `$notcomp x10`, `${$x x2}` (no
+      space). Cover: `test/corpus/operators`.
 - [ ] **custom LHS bareword-block builder** (2) — `with_vars x {…}`,
       `multicall_return {…} $g`.
 - [ ] **given/when** (2) — `given($x){ when(…){} }` (shape-1 recovery only).
@@ -94,16 +98,17 @@ grammar regex can match one. Degrades to a one-character ERROR node.
 ## Gold-corpus singletons (the stubborn 4)
 
 - [ ] **C** — `s/ … /x` multiline substitution (Date::Format::Generic).
-- [ ] **E** — `return true() if /\Gtrue/gc` — `\G` anchor after a bareword (Mojo::JSON).
+- [x] **E** — `return true() if /\Gtrue/gc` (Mojo::JSON): not the `\G`, but
+      `true()` read as the boolean keyword. Cover: `test/corpus/functions`.
 - [ ] **F** — `->()` deref-call deep in a nested ternary (DateTime).
 - [ ] **H** — YAML::Tiny: a char-class regex mis-lex cascades the whole file.
 
 ## Long tail (~33 size-1 gaps)
 
-`0o101` new octal · `0x_1234` underscore-after-radix · `s/…\K…/eggnog` (`\K` +
+~~`0o101` new octal~~ · ~~`0x_1234` underscore-after-radix~~ · `s/…\K…/eggnog` (`\K` +
 nonstandard modifier) · `tr` with `\` delimiter · string-bitwise `&.`/`|.` ·
 `delete local @Pkg::{<a b>}` · `for CORE::my $v` · `CORE::__DATA__` ·
-`require;` (no arg) · `$^]` caret var · optional-chaining `?->` + try/catch ·
+`require;` (no arg) · ~~`$^]` caret var~~ · optional-chaining `?->` + try/catch ·
 `try … catch X with {}` (Error.pm) · fat-comma in `my(...)` · fileglob `<a'b'>` ·
 `-f ++ $x` · `"$_->@*"` postfix-deref in string · `new Oscalar …` indirect object ·
 `"$x[0]-> [0]"` arrow-space in string · `<<END` as a term · etc. Low ROI each.

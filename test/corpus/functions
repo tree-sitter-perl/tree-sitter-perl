@@ -653,3 +653,22 @@ my @b = myfunc(/x/);
         (function)
         (match_regexp
           (regexp_content))))))
+
+================================================================================
+true and false with parens call a sub of that name
+================================================================================
+true;
+true();
+false(1);
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (boolean))
+  (expression_statement
+    (function_call_expression
+      (function)))
+  (expression_statement
+    (function_call_expression
+      (function)
+      (number))))
