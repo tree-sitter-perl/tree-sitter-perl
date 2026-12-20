@@ -74,6 +74,10 @@ If you aren't changing `grammar.js`, you can generate from the checked-in
 tree-sitter generate src/grammar.json
 ```
 
+`src/grammar.json` and `src/node-types.json` are committed so downstream users
+can generate the parser and diff the node schema. When you change
+`grammar.js`, regenerate and commit both; CI fails if either is stale.
+
 ### Releasing
 
 Releases are cut by CI. Merging a version bump to `master` releases it.
