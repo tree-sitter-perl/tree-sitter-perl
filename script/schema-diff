@@ -6,9 +6,9 @@
 #   script/schema-diff v1.2.1         # vs another tag
 #   script/schema-diff 3c917ae        # vs any ref that carries src/node-types.json
 #
-# master gitignores the generated src/node-types.json, so tags don't carry it.
-# The release branch does, but it is redeployed on every push to master, so
-# its tip is just HEAD again. A tag is mapped to its own deploy commit on
+# Tags after v2.1.4 carry src/node-types.json. An older one does not; the
+# release branch does, but it is redeployed on every push to master, so its tip
+# is just HEAD again. Such a tag is mapped to its own deploy commit on
 # origin/release instead ("deploy: <sha of the tag commit>").
 #
 # The bump rule (see CLAUDE.md):
@@ -33,8 +33,8 @@ my $current_file = 'src/node-types.json';
 die "$current_file not found -- run `./tree-sitter generate` first\n"
     unless -e $current_file;
 
-# A ref without the generated files (a tag, a master commit) is looked up as
-# its deploy commit on origin/release.
+# A ref without node-types.json (v2.1.4 or an older tag) is looked up as its
+# deploy commit on origin/release.
 my $label = $ref;
 if (system("git cat-file -e $ref:src/node-types.json 2>/dev/null") != 0) {
     chomp(my $sha = qx{git rev-parse --verify --quiet $ref^{commit}});

@@ -51,6 +51,25 @@ jobs:
             ./tsp_ctest
           done
 
+  # src/grammar.json and src/node-types.json are committed so downstream
+  # (nvim-treesitter) can generate from the first and diff the second to spot
+  # new or changed nodes. Both must match grammar.js.
+  generated:
+    name: Generated files are current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: tree-sitter/setup-action/cli@v2
+        with:
+          tree-sitter-ref: v0.26.9   # same pin as the test job
+      - run: tree-sitter generate
+      - name: Fail if grammar.json or node-types.json is stale
+        run: |
+          git diff --exit-code -- src/grammar.json src/node-types.json || {
+            echo "::error::Run \`./tree-sitter generate\` and commit src/grammar.json and src/node-types.json."
+            exit 1
+          }
+
   # The release builds a Wasm parser, and a Wasm parser links against a short
   # allow-list of libc symbols. A scanner call outside it
   # builds everywhere else and only fails at publish time, so build it here.
