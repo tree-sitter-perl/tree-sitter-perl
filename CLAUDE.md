@@ -116,6 +116,11 @@ Other scanner responsibilities:
   let the scanner inject a missing closer when a statement keyword shows up on the
   next line, and it can insert semicolons — so an unterminated line still yields a
   usable tree instead of one giant ERROR.
+- **Never ask `get_column` per token.** It goes back to the start of the line and
+  reads up to the lexer again, so a check at every `=` makes a one-line literal
+  quadratic. Ask `at_line_start`, which knows from the characters the call moved
+  over (`move` / `ADVANCE_C`, `MARK_END`) and, for a token that ended a line,
+  from the serialized `ended_line`. Covered by `test/c/test_line_start.c`.
 - **A NUL byte is not EOF.** `lexer->lookahead` is `0` at real EOF *and* on a
   literal `0x00`, which perl takes as content everywhere. Never end a scan loop
   on `while (c)` / `if (!c)` / `c != 0` — ask `lexer->eof(lexer)`. `tsp_strchr`

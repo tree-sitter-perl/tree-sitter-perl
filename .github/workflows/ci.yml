@@ -46,7 +46,7 @@ jobs:
       - name: C unit tests (scanner heuristics)
         if: runner.os != 'Windows'
         run: |
-          for t in test_intuit_more test_quote_closer; do
+          for t in test_intuit_more test_quote_closer test_line_start; do
             cc -std=c11 -Wall -Werror -I src test/c/$t.c -o tsp_ctest
             ./tsp_ctest
           done
