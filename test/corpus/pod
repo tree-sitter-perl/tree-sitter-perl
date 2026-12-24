@@ -161,3 +161,28 @@ print "\n
       (interpolated_string_literal
         (string_content
           (escape_sequence))))))
+
+================================================================================
+POD right after the line that ends a format
+================================================================================
+format STDOUT =
+@<<<
+$x
+.
+=head1 TITLE
+
+=cut
+$y =head1();
+--------------------------------------------------------------------------------
+
+(source_file
+  (format_statement
+    (bareword)
+    (format_content))
+  (pod)
+  (expression_statement
+    (assignment_expression
+      (scalar
+        (varname))
+      (function_call_expression
+        (function)))))

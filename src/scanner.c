@@ -321,7 +321,20 @@ typedef struct {
    * opener of that character would repeat the same scan to EOF, which is
    * quadratic in a file full of them. */
   uint64_t unclosed_delims[2];
+  /* The last token ended right after a newline and what follows asks about it:
+   * see at_line_start. */
+  bool ended_line;
+
+  /* For the current call only, never serialized: the last character this call
+   * moved over, whether it called MARK_END, and what is on either side of the
+   * token end. */
+  int32_t last_char;
+  bool marked, end_after_newline;
+  int32_t end_before;
 } LexerState;
+
+/* last_char before the call has moved.  Not 0, which is a character too. */
+#define NO_CHAR (-1)
 
 /* How far a paired opener looks for its closer once its delimiter is in
  * unclosed_delims.  A same-character delimiter needs no second look: the scan
@@ -505,6 +518,14 @@ static void lexerstate_finish_heredoc(LexerState *state) {
     : state->heredoc_queue[0].started ? HEREDOC_UNKNOWN : HEREDOC_START;
 }
 
+/* Every step that can leave the token end behind it goes through here, so that
+ * last_char is right at each MARK_END.  Only lookahead past the final MARK_END
+ * may call lexer->advance itself. */
+static void move(TSLexer *lexer, LexerState *state, bool skip) {
+  state->last_char = lexer->lookahead;
+  lexer->advance(lexer, skip);
+}
+
 #define ADVANCE_C                                                             \
   do {                                                                        \
     if (lexer->lookahead == '\r')                                             \
@@ -513,7 +534,7 @@ static void lexerstate_finish_heredoc(LexerState *state) {
       DEBUG("> advance U+%04X = \\n\n", lexer->lookahead);                    \
     else                                                                      \
       DEBUG("> advance U+%04X = '%c'\n", lexer->lookahead, lexer->lookahead); \
-    lexer->advance(lexer, false);                                             \
+    move(lexer, state, false);                                                \
     c = lexer->lookahead;                                                     \
   } while (0)
 
@@ -524,11 +545,37 @@ static void lexerstate_finish_heredoc(LexerState *state) {
     return true;                 \
   } while (0)
 
+/* Note where a token ends that ends here. */
+static void note_end(TSLexer *lexer, LexerState *state) {
+  state->end_after_newline =
+    state->last_char == NO_CHAR ? state->ended_line : state->last_char == '\n';
+  state->end_before = lexer->lookahead;
+}
+
 #define MARK_END                        \
   do {                                  \
     lexer->mark_end(lexer);             \
+    state->marked = true;               \
+    note_end(lexer, state);             \
     DEBUG("marking end of token\n", 0); \
   } while (0)
+
+/* Is the lexer at column 0?  Anything asked per token asks here and not
+ * get_column, which goes back to the start of the line and reads up to the
+ * lexer again: asked per token, it makes a line cost its length squared.
+ *
+ * Column 0 follows a newline.  Either this call moved over it, or it ended the
+ * last token, which only an external token can do (whitespace belongs to the
+ * token after it), or nothing precedes it: the start of an included range.  A
+ * range can start in the middle of a line, and internal tokens may have come
+ * since ended_line was set, so those two cases still look. */
+static bool at_line_start(TSLexer *lexer, LexerState *state) {
+  if (!lexer->is_at_included_range_start(lexer)) {
+    if (state->last_char != NO_CHAR) return state->last_char == '\n';
+    if (!state->ended_line) return false;
+  }
+  return lexer->get_column(lexer) == 0;
+}
 
 // Try each recovery token in priority order.  Uses a macro because
 // TOKEN() contains `return true`.  brace_ok: skip brace recovery at '}'
@@ -540,23 +587,23 @@ static void lexerstate_finish_heredoc(LexerState *state) {
     if ((brace_ok) && valid_symbols[TOKEN_RECOVER_BRACE_CLOSE]) { state->prev_sent = SENT_RECOVERY; TOKEN(TOKEN_RECOVER_BRACE_CLOSE); } \
   } while(0)
 
-static void skip_whitespace(TSLexer *lexer) {
+static void skip_whitespace(TSLexer *lexer, LexerState *state) {
   while (1) {
     int32_t c = lexer->lookahead;
     if (!c) return;
-    if (is_tsp_whitespace(c)) lexer->advance(lexer, true);
-    /* continue */
-    else
+    if (is_tsp_whitespace(c)) {
+      move(lexer, state, true);
+    } else
       return;
   }
 }
 
-static bool skip_ws_to_eol(TSLexer *lexer) {
+static bool skip_ws_to_eol(TSLexer *lexer, LexerState *state) {
   while (1) {
     int32_t c = lexer->lookahead;
     if (!c) return false;
     if (is_tsp_whitespace(c)) {
-      lexer->advance(lexer, true);
+      move(lexer, state, true);
       if (c == '\n') return true;
     } else
       return false;
@@ -583,7 +630,8 @@ enum KwKind {
   KW_NEEDS_NAME, // declaration only if followed by a name (sub/method)
 };
 
-static enum PeekResult peek_is_statement_keyword(TSLexer *lexer, bool *is_structural) {
+static enum PeekResult peek_is_statement_keyword(TSLexer *lexer, LexerState *state,
+                                                 bool *is_structural) {
   int32_t la = lexer->lookahead;
   *is_structural = false;
 
@@ -595,7 +643,7 @@ static enum PeekResult peek_is_statement_keyword(TSLexer *lexer, bool *is_struct
   int len = 0;
   while (KEYWORD_WORD_CHAR(la)) {
     if (len < 15) word[len++] = (char)la;
-    lexer->advance(lexer, false);
+    move(lexer, state, false);
     la = lexer->lookahead;
   }
   word[len] = '\0';
@@ -618,12 +666,12 @@ static enum PeekResult peek_is_statement_keyword(TSLexer *lexer, bool *is_struct
     // token start past the word and emit a zero-width key.  mark_end fixes the
     // end at the word, so trailing whitespace stays out of the token anyway.
     while (isidcont(la)) {
-      lexer->advance(lexer, false);
+      move(lexer, state, false);
       la = lexer->lookahead;
     }
-    lexer->mark_end(lexer);
+    MARK_END;
     while (is_tsp_whitespace(la)) {
-      lexer->advance(lexer, false);
+      move(lexer, state, false);
       la = lexer->lookahead;
     }
     if (la == '=') return PEEK_AUTOQUOTE_KEY;
@@ -655,7 +703,7 @@ static enum PeekResult peek_is_statement_keyword(TSLexer *lexer, bool *is_struct
   // A word-end mark here would make the recovery token swallow the keyword
   // (and breaks the keyword-boundary tests).
   while (is_tsp_whitespace(la)) {
-    lexer->advance(lexer, true);
+    move(lexer, state, true);
     la = lexer->lookahead;
   }
 
@@ -675,7 +723,7 @@ static enum PeekResult peek_is_statement_keyword(TSLexer *lexer, bool *is_struct
   return PEEK_KEYWORD;
 }
 
-static void _skip_chars(TSLexer *lexer, int maxlen, const char *allow) {
+static void _skip_chars(TSLexer *lexer, LexerState *state, int maxlen, const char *allow) {
   int32_t c = lexer->lookahead;
 
   while (maxlen)
@@ -687,9 +735,9 @@ static void _skip_chars(TSLexer *lexer, int maxlen, const char *allow) {
     } else
       break;
 }
-#define skip_hexdigits(lexer, maxlen) _skip_chars(lexer, maxlen, "0123456789ABCDEFabcdef")
-#define skip_digits(lexer, maxlen) _skip_chars(lexer, maxlen, "0123456789")
-#define skip_octdigits(lexer, maxlen) _skip_chars(lexer, maxlen, "01234567")
+#define skip_hexdigits(lexer, state, maxlen) _skip_chars(lexer, state, maxlen, "0123456789ABCDEFabcdef")
+#define skip_digits(lexer, state, maxlen) _skip_chars(lexer, state, maxlen, "0123456789")
+#define skip_octdigits(lexer, state, maxlen) _skip_chars(lexer, state, maxlen, "01234567")
 
 /* Extend an escape over its braced argument (`\x{41}`, `\N{U+41}`, `\g{-1}`,
  * `\k{name}`, `\p{L}`), moving the token end past the `}`. Otherwise the `{`
@@ -749,7 +797,7 @@ static bool is_interpolation_escape(int32_t c) { return c < 256 && tsp_strchr("$
  * BOUNDED — the same graceful-degradation contract the heredoc overflow already uses.
  */
 #define SER_FIXED_OVERHEAD \
-  (1 /* quote_count   */ + 1 /* any unclosed_delims */ + 16 /* unclosed_delims */ + \
+  (1 /* quote_count   */ + 1 /* ended_line */ + 1 /* any unclosed_delims */ + 16 /* unclosed_delims */ + \
    1 /* heredoc_state */ + 1 /* heredoc_count */ + \
    HEREDOC_QUEUE_MAX * (1 /* interpolates */ + 1 /* indents */ + 1 /* started */ + (int)sizeof(TSPString)) + \
    1 /* prev_sent */)
@@ -785,6 +833,7 @@ unsigned int tree_sitter_perl_external_scanner_serialize(void *payload, char *bu
     size += sizeof(TSPString);
   }
   buffer[size++] = (char)state->prev_sent;
+  buffer[size++] = (char)state->ended_line;
   // almost always empty, so it costs one byte
   bool any_unclosed = state->unclosed_delims[0] || state->unclosed_delims[1];
   buffer[size++] = (char)any_unclosed;
@@ -828,18 +877,17 @@ void tree_sitter_perl_external_scanner_deserialize(void *payload, const char *bu
       size += sizeof(TSPString);
     }
     state->prev_sent = (enum PrevSent)buffer[size++];
+    state->ended_line = (bool)buffer[size++];
     if (buffer[size++])
       memcpy(state->unclosed_delims, &buffer[size], sizeof state->unclosed_delims);
   } else {
     state->heredoc_count = 0;
     state->heredoc_state = HEREDOC_NONE;
+    state->ended_line = false;
   }
 }
 
-bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
-                                            const bool *valid_symbols) {
-  LexerState *state = payload;
-
+static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symbols) {
   bool is_ERROR = valid_symbols[TOKEN_ERROR];
   bool skipped_whitespace = false;
   bool crossed_newline = false;
@@ -953,23 +1001,25 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
   bool nested_pending = state->heredoc_state == HEREDOC_START && state->heredoc_count > 1 &&
                         state->heredoc_queue[1].started;
   if (valid_symbols[TOKEN_HEREDOC_MIDDLE] && !is_ERROR && state->heredoc_count > 0 &&
-      !(nested_pending && lexer->get_column(lexer) == 0)) {
+      !(nested_pending && at_line_start(lexer, state))) {
     HeredocEntry *front = lexerstate_front_heredoc(state);
     DEBUG("Beginning heredoc contents\n", 0);
     if (state->heredoc_state != HEREDOC_CONTINUE && !nested_pending) {
       TSPString line = {0};
+      // Asked of the lexer itself, but once per line: we come here at the start
+      // of a body or at the end of a line that was read in continue mode.
+      bool at_start = lexer->get_column(lexer) == 0;
       // read as many lines as we can
       while (!lexer->eof(lexer)) {
         tspstring_reset(&line);
         // interpolating heredocs may need to stop in the middle of the line;
         // indented heredocs may START in the beggining of a known line
-        bool is_valid_start_pos =
-            state->heredoc_state == HEREDOC_END || lexer->get_column(lexer) == 0;
+        bool is_valid_start_pos = state->heredoc_state == HEREDOC_END || at_start;
         bool saw_escape = false;
-        DEBUG("Starting loop at col %d\n", lexer->get_column(lexer));
+        DEBUG("Starting loop, line start: %d\n", is_valid_start_pos);
         if (is_valid_start_pos && front->indents) {
           DEBUG("Skipping initial whitespace in heredoc\n", 0);
-          skip_whitespace(lexer);
+          skip_whitespace(lexer, state);
           c = lexer->lookahead;
         }
         // we may be doing lookahead now
@@ -1006,6 +1056,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
         // eat the \n and loop again; can't skip whitespace b/c the next line
         // may care
         ADVANCE_C;
+        at_start = true;
       }
     } else {
       DEBUG("Entering heredoc continue mode\n", 0);
@@ -1051,10 +1102,10 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
   bool wants_quote_content =
     !is_ERROR && (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT] ||
                   valid_symbols[TOKEN_ATTRIBUTE_VALUE]);
-  if (!wants_quote_content) crossed_newline = skip_ws_to_eol(lexer);
+  if (!wants_quote_content) crossed_newline = skip_ws_to_eol(lexer, state);
   /* heredocs override everything, so they must be here before */
   if (valid_symbols[TOKEN_HEREDOC_START]) {
-    if (state->heredoc_state == HEREDOC_START && lexer->get_column(lexer) == 0) {
+    if (state->heredoc_state == HEREDOC_START && at_line_start(lexer, state)) {
       state->heredoc_state = HEREDOC_UNKNOWN;
       lexerstate_front_heredoc(state)->started = true;
       TOKEN(TOKEN_HEREDOC_START);
@@ -1096,7 +1147,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     // NOTE - the first whitespace skipping is skip_ws_to_eol over in heredoc
     // handling
     skipped_whitespace = true;
-    skip_whitespace(lexer);
+    skip_whitespace(lexer, state);
     c = lexer->lookahead;
   }
 
@@ -1171,8 +1222,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     if (mark_block) MARK_END;  // zero-width, in front of the word
     while (isidcont(c)) {  // consume the whole identifier (store first 7 chars)
       if (wlen < 7) word[wlen++] = (char)c;
-      lexer->advance(lexer, false);
-      c = lexer->lookahead;
+      ADVANCE_C;
     }
     word[wlen] = '\0';
     if (mark_block && (strcmp(word, "class") == 0 || strcmp(word, "role") == 0 || strcmp(word, "method") == 0)) {
@@ -1180,14 +1230,14 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
        * leave from here: the block mark for a declaration, the autoquote-ahead
        * marker for a fat-comma key, and a plain re-lex for a call. */
       bool is_m = word[0] == 'm';
-      while (is_tsp_whitespace(c)) { lexer->advance(lexer, false); c = lexer->lookahead; }
+      while (is_tsp_whitespace(c)) ADVANCE_C;
       bool decl = false;
       if (is_m && (c == '{' || c == '(')) decl = true;
       else if (isidfirst(c)) {
         decl = true;
         if (is_m) {
-          while (isidcont(c)) { lexer->advance(lexer, false); c = lexer->lookahead; }
-          while (is_tsp_whitespace(c)) { lexer->advance(lexer, false); c = lexer->lookahead; }
+          while (isidcont(c)) ADVANCE_C;
+          while (is_tsp_whitespace(c)) ADVANCE_C;
           if (c == '=') return false;  // method NAME => ... is a call
         }
       }
@@ -1203,8 +1253,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     }
     MARK_END;  // the token covers exactly the word (lookahead past here is free)
     while (is_tsp_whitespace(c)) {  // peek past whitespace at the next token
-      lexer->advance(lexer, false);
-      c = lexer->lookahead;
+      ADVANCE_C;
     }
     bool is_class  = !recovery_pending && valid_symbols[TOKEN_KW_CLASS]  && strcmp(word, "class")  == 0;
     bool is_role   = !recovery_pending && valid_symbols[TOKEN_KW_ROLE]   && strcmp(word, "role")   == 0;
@@ -1228,8 +1277,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
         int nlen = 0;
         while (isidcont(c)) {
           if (nlen < 8) nword[nlen++] = (char)c;
-          lexer->advance(lexer, false);
-          c = lexer->lookahead;
+          ADVANCE_C;
         }
         nword[nlen] = '\0';
         if (strcmp(nword, "sub") == 0 || strcmp(nword, "method") == 0 ||
@@ -1252,8 +1300,8 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     if (is_method) {
       if (c == '{' || c == '(') TOKEN(TOKEN_KW_METHOD);  // anonymous method
       if (isidfirst(c)) {
-        while (isidcont(c)) { lexer->advance(lexer, false); c = lexer->lookahead; }  // skip the name
-        while (is_tsp_whitespace(c)) { lexer->advance(lexer, false); c = lexer->lookahead; }
+        while (isidcont(c)) ADVANCE_C;  // skip the name
+        while (is_tsp_whitespace(c)) ADVANCE_C;
         if (c != '=') TOKEN(TOKEN_KW_METHOD);  // `{`/`(`/`:`/`;` => decl; `=>` => call
         return false;  // method NAME => … : re-lex as a call (the name autoquotes)
       }
@@ -1329,7 +1377,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
       !KEYWORD_FIRST_CHAR_FILTER(c)) {
     MARK_END;  // zero-width position for recovery tokens
     bool is_structural = false;
-    enum PeekResult peek = peek_is_statement_keyword(lexer, &is_structural);
+    enum PeekResult peek = peek_is_statement_keyword(lexer, state, &is_structural);
     if (peek == PEEK_KEYWORD) {
       DEBUG("keyword boundary\n", 0);
       EMIT_RECOVERY_TOKENS(true);
@@ -1617,9 +1665,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
   // POD is only tried where the parser isn't asking for string content
   if (valid_symbols[TOKEN_POD] && !valid_symbols[TOKEN_QUOTELIKE_BEGIN] && !wants_quote_content &&
       !lexerstate_is_quote_closer(state, '=')) {
-    // get_column re-walks the line, and pod is an extra, so this is asked
-    // before nearly every token: test the character first
-    if (c == '=' && lexer->get_column(lexer) == 0) {
+    if (c == '=' && at_line_start(lexer, state)) {
       // perl only starts POD on `=` followed by a letter (`=head1`, `=pod`); a
       // line-initial `=>`, `==`, `=~`, `= 5` or `=_x` is still code
       ADVANCE_C;
@@ -1690,7 +1736,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     }
     // if we picked up a ~ before, we may have to skip to hit the quote
     if (should_indent) {
-      skip_whitespace(lexer);
+      skip_whitespace(lexer, state);
       c = lexer->lookahead;
     }
     // if we picked up a \ before, we cannot allow even an immediate quote
@@ -1825,7 +1871,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
           if (c == '{')
             skip_braced(lexer, state);
           else
-            skip_hexdigits(lexer, 2);
+            skip_hexdigits(lexer, state, 2);
           break;
 
         case 'N':
@@ -1845,7 +1891,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
           break;
 
         case '0':
-          skip_octdigits(lexer, 3);
+          skip_octdigits(lexer, state, 3);
           break;
 
         default:
@@ -1915,7 +1961,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     // of the nested parens + assume it was all a prototype
     ADVANCE_C;
     // Now, we begin lookahead
-    lexer->mark_end(lexer);
+    MARK_END;
 
     int count = 0;
 
@@ -1934,7 +1980,7 @@ bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
     }
 
     // we gotta accept all the stuff that was in the prototype now
-    lexer->mark_end(lexer);
+    MARK_END;
     TOKEN(TOKEN_PROTOTYPE);
   }
 
@@ -2072,7 +2118,7 @@ heredoc_token_handling:
       if (c == '\\' || c == '~' || isidfirst(c)) {
         TOKEN(PERLY_HEREDOC);
       }
-      skip_whitespace(lexer);
+      skip_whitespace(lexer, state);
       c = lexer->lookahead;
       if (c == '\'' || c == '"' || c == '`') {
         TOKEN(PERLY_HEREDOC);
@@ -2087,6 +2133,24 @@ heredoc_token_handling:
   }
 
   return false;
+}
+
+bool tree_sitter_perl_external_scanner_scan(void *payload, TSLexer *lexer,
+                                            const bool *valid_symbols) {
+  LexerState *state = payload;
+  state->last_char = NO_CHAR;
+  state->marked = false;
+  if (!scan_token(state, lexer, valid_symbols)) return false;
+  if (!state->marked) note_end(lexer, state);
+  /* Said only where the next call asks: before a `=` that may open POD, and
+   * where a heredoc body starts on the next line (a body that ends at an empty
+   * delimiter leaves us there for the one after it).  Two stack versions merge
+   * only when their scanner states are equal, so saying it anywhere else
+   * changes how broken code recovers. */
+  state->ended_line = state->end_after_newline &&
+                      (state->end_before == '=' || state->heredoc_state == HEREDOC_START ||
+                       state->heredoc_state == HEREDOC_END);
+  return true;
 }
 
 void *tree_sitter_perl_external_scanner_create() {

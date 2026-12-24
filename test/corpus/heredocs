@@ -623,3 +623,28 @@ data
   (heredoc_content
     (heredoc_end))
   (data_section))
+
+================================================================================
+two heredocs on one line, both ending at an empty line
+================================================================================
+print <<"", <<"";
+a
+
+b
+
+1;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (heredoc_token)
+        (heredoc_token))))
+  (heredoc_content
+    (heredoc_end))
+  (heredoc_content
+    (heredoc_end))
+  (expression_statement
+    (number)))
