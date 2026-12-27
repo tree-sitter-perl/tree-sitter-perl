@@ -1066,3 +1066,112 @@ eval;
           (varname)))))
   (expression_statement
     (eval_expression)))
+
+================================================================================
+field declares a variable
+================================================================================
+class P {
+  field $x;
+  field @y = (1);
+  field $a :param //= 1;
+  field $b # why
+    = 3;
+  field %l
+}
+--------------------------------------------------------------------------------
+
+(source_file
+  (class_statement
+    (package)
+    (block
+      (expression_statement
+        (variable_declaration
+          (scalar
+            (varname))))
+      (expression_statement
+        (assignment_expression
+          (variable_declaration
+            (array
+              (varname)))
+          (parenthesized_expression
+            (number))))
+      (expression_statement
+        (assignment_expression
+          (variable_declaration
+            (scalar
+              (varname))
+            (attrlist
+              (attribute
+                (attribute_name))))
+          (number)))
+      (expression_statement
+        (assignment_expression
+          (variable_declaration
+            (scalar
+              (varname)))
+          (comment)
+          (number)))
+      (expression_statement
+        (variable_declaration
+          (hash
+            (varname)))))))
+
+================================================================================
+field is a call when no declaration follows (Test2's hash builder)
+================================================================================
+is $r, hash { field a => [1]; field $k => 1; field $h{x} => 2; end; }, 'row';
+field('a', 1);
+field $k, 1;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (scalar
+          (varname))
+        (ambiguous_function_call_expression
+          (function)
+          (indirect_object
+            (expression_statement
+              (ambiguous_function_call_expression
+                (function)
+                (list_expression
+                  (autoquoted_bareword)
+                  (anonymous_array_expression
+                    (number)))))
+            (expression_statement
+              (ambiguous_function_call_expression
+                (function)
+                (list_expression
+                  (scalar
+                    (varname))
+                  (number))))
+            (expression_statement
+              (ambiguous_function_call_expression
+                (function)
+                (list_expression
+                  (hash_element_expression
+                    (container_variable
+                      (varname))
+                    (autoquoted_bareword))
+                  (number))))
+            (expression_statement
+              (bareword))))
+        (string_literal
+          (string_content)))))
+  (expression_statement
+    (function_call_expression
+      (function)
+      (list_expression
+        (string_literal
+          (string_content))
+        (number))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (scalar
+          (varname))
+        (number)))))

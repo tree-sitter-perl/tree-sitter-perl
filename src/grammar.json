@@ -5512,7 +5512,12 @@
                 "value": "our"
               },
               {
-                "type": "STRING",
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_KW_FIELD"
+                },
+                "named": false,
                 "value": "field"
               }
             ]
@@ -12438,6 +12443,10 @@
     {
       "type": "SYMBOL",
       "name": "_KW_TRY"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_KW_FIELD"
     },
     {
       "type": "SYMBOL",
