@@ -6374,12 +6374,29 @@
                 "type": "CHOICE",
                 "members": [
                   {
-                    "type": "FIELD",
-                    "name": "callback",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_sort_routine"
-                    }
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "callback",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_sort_routine"
+                        }
+                      },
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_argument_ahead_zw"
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
+                      }
+                    ]
                   },
                   {
                     "type": "BLANK"
@@ -6415,12 +6432,29 @@
                 "type": "CHOICE",
                 "members": [
                   {
-                    "type": "FIELD",
-                    "name": "callback",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_sort_routine"
-                    }
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "callback",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_sort_routine"
+                        }
+                      },
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_argument_ahead_zw"
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
+                      }
+                    ]
                   },
                   {
                     "type": "BLANK"
@@ -7103,8 +7137,17 @@
                 "type": "CHOICE",
                 "members": [
                   {
-                    "type": "SYMBOL",
-                    "name": "_no_search_slash_plz"
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_no_search_slash_plz"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "_argument_ahead_zw"
+                      }
+                    ]
                   },
                   {
                     "type": "BLANK"
@@ -7805,15 +7848,8 @@
     "_HASH_PERCENT": {
       "type": "ALIAS",
       "content": {
-        "type": "TOKEN",
-        "content": {
-          "type": "PREC",
-          "value": 2,
-          "content": {
-            "type": "STRING",
-            "value": "%"
-          }
-        }
+        "type": "SYMBOL",
+        "name": "_hash_sigil"
       },
       "named": false,
       "value": "%"
@@ -7821,15 +7857,8 @@
     "_SUB_AMPER": {
       "type": "ALIAS",
       "content": {
-        "type": "TOKEN",
-        "content": {
-          "type": "PREC",
-          "value": 2,
-          "content": {
-            "type": "STRING",
-            "value": "&"
-          }
-        }
+        "type": "SYMBOL",
+        "name": "_amper_sigil"
       },
       "named": false,
       "value": "&"
@@ -12491,6 +12520,18 @@
     {
       "type": "SYMBOL",
       "name": "_glob_star"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_hash_sigil"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_amper_sigil"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_argument_ahead_zw"
     },
     {
       "type": "SYMBOL",
