@@ -559,6 +559,48 @@ try { A(); } finally { C(); }
           (function))))))
 
 ================================================================================
+several typed catches to one try (Syntax::Keyword::Try)
+================================================================================
+try { A(); } catch ($e isa Foo) { B(); } catch ($e =~ /x/) { C(); } catch { D(); } finally { E(); }
+F();
+--------------------------------------------------------------------------------
+
+(source_file
+  (try_statement
+    (block
+      (expression_statement
+        (function_call_expression
+          (function))))
+    (relational_expression
+      (scalar
+        (varname))
+      (bareword))
+    (block
+      (expression_statement
+        (function_call_expression
+          (function))))
+    (binary_expression
+      (scalar
+        (varname))
+      (match_regexp
+        (regexp_content)))
+    (block
+      (expression_statement
+        (function_call_expression
+          (function))))
+    (block
+      (expression_statement
+        (function_call_expression
+          (function))))
+    (block
+      (expression_statement
+        (function_call_expression
+          (function)))))
+  (expression_statement
+    (function_call_expression
+      (function))))
+
+================================================================================
 Defer
 ================================================================================
 use feature 'defer';

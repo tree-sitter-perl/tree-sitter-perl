@@ -22005,7 +22005,7 @@
     "named": true,
     "fields": {
       "catch_block": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
@@ -22015,7 +22015,7 @@
         ]
       },
       "catch_expr": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
