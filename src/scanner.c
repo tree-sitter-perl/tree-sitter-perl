@@ -120,6 +120,9 @@ enum TokenType {
   TOKEN_TR_MODIFIERS,
   TOKEN_NUMBER,
   TOKEN_GLOB_STAR,
+  TOKEN_HASH_SIGIL,
+  TOKEN_AMPER_SIGIL,
+  TOKEN_ARGUMENT_AHEAD_ZW,
   /* error condition is always last */
   TOKEN_ERROR
 };
@@ -1159,25 +1162,53 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
     return false;
   }
 
-  /* `*` opens a glob where a term may start, but after a bareword that may
-   * be a term itself, a constant above all, a blank after it makes it the
-   * multiplication: `K * 2`, `K * @a`, while `f *STDOUT` stays a glob.  perl
-   * decides by what it knows of the word, blank or not: a constant
-   * multiplies, a list operator or the bareword filehandle of `print FH * 3`
-   * takes a glob.  The scanner knows neither, so the blank decides.  The
-   * slash flag is valid after such a word, but not after STDIN, STDOUT or
-   * STDERR, which are filehandles: `print STDOUT * 3` prints the glob `*3`.
-   * After any such word `**` and `*=` are operators too, while `*=` alone
-   * is the glob of `$=`.  Error recovery takes a glob, as the lexer did
-   * when the star was its token. */
-  if (valid_symbols[TOKEN_GLOB_STAR] && c == '*') {
+  /* After a bareword, `+ - * % & /` is an operator if the word is a term, a
+   * constant above all, and begins an argument if it is a call.  perl decides by
+   * what it knows of the word: a constant subtracts in `K -1`, any other sub is
+   * called.  The scanner doesn't know the word, so the blanks decide: one before
+   * and none after begins an argument (`ok -$x, 1`, `f *STDOUT`), anything else
+   * is the operator (`K - 1`, `K-1`, `K * @a`, `K%2`).  A slash also needs one
+   * that closes its pattern on the line, with no operand after it, so `K /2` and
+   * `K /2 + J /3` stay divisions. */
+  if (!is_ERROR && valid_symbols[TOKEN_ARGUMENT_AHEAD_ZW] && tsp_strchr("+-*%&/", c)) {
+    int32_t op = c;
+    MARK_END;
+    if (!skipped_whitespace) return false;
     ADVANCE_C;
-    if (valid_symbols[TOKEN_X_OP] && (c == '*' || c == '=')) return false;
+    if (lexer->eof(lexer) || is_tsp_whitespace(c) || c == '=' || c == op || (op == '-' && c == '>'))
+      return false;
+    if (op == '/') {
+      while (!lexer->eof(lexer) && c != '\n' && c != '/') {
+        if (c == '\\') ADVANCE_C;
+        ADVANCE_C;
+      }
+      if (c != '/') return false;
+      ADVANCE_C;
+      while (c >= 'a' && c <= 'z') ADVANCE_C;  // the pattern's flags
+      while (c == ' ' || c == '\t') ADVANCE_C;
+      if ((c >= '0' && c <= '9') || c == '$' || c == '@' || c == '(') return false;
+    }
+    TOKEN(TOKEN_ARGUMENT_AHEAD_ZW);
+  }
+
+  /* The sigils of a glob, a hash and a sub are operators too after a term.  The
+   * slash flag is valid after a bareword but not after STDIN, STDOUT or STDERR,
+   * which are filehandles: `print STDOUT * 3` prints the glob `*3`.  After any
+   * such word `**`, `&&`, `*=`, `%=` and `&=` are operators, while `*=` alone is
+   * the glob of `$=` and `%%` the hash of `$%`.  Error recovery takes the sigil. */
+  enum TokenType sigil = c == '*'   ? TOKEN_GLOB_STAR
+                         : c == '%' ? TOKEN_HASH_SIGIL
+                         : c == '&' ? TOKEN_AMPER_SIGIL
+                                    : TOKEN_ERROR;
+  if (sigil != TOKEN_ERROR && valid_symbols[sigil]) {
+    int32_t op = c;
+    ADVANCE_C;
+    if (valid_symbols[TOKEN_X_OP] && (c == '=' || (c == op && op != '%'))) return false;
     if (!is_ERROR && valid_symbols[TOKEN_X_OP] &&
         valid_symbols[NO_TOKEN_SEARCH_SLASH_PLZ] && is_tsp_whitespace(c))
       return false;
     MARK_END;
-    TOKEN(TOKEN_GLOB_STAR);
+    TOKEN(sigil);
   }
 
   /* The same after whitespace: `$a x 3`.  The word is read in the autoquote

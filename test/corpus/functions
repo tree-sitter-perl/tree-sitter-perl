@@ -672,3 +672,114 @@ false(1);
     (function_call_expression
       (function)
       (number))))
+
+================================================================================
+a sign, sigil or slash glued to what follows begins a bareword's argument
+================================================================================
+$r = thaw +(f($x))->m;
+ok -$x, 1;
+ok /^a/i, 'x';
+f %h;
+f -foo => 1;
+sort by_n %h;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (assignment_expression
+      (scalar
+        (varname))
+      (ambiguous_function_call_expression
+        (function)
+        (unary_expression
+          (method_call_expression
+            (parenthesized_expression
+              (function_call_expression
+                (function)
+                (scalar
+                  (varname))))
+            (method))))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (unary_expression
+          (scalar
+            (varname)))
+        (number))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (match_regexp
+          (regexp_content)
+          (match_regexp_modifiers))
+        (string_literal
+          (string_content)))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (hash
+        (varname))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (autoquoted_bareword)
+        (number))))
+  (expression_statement
+    (sort_expression
+      (function)
+      (hash
+        (varname)))))
+
+================================================================================
+blanks that make it the operator after a bareword
+================================================================================
+K % 2;
+K*2;
+K%2;
+K & 7;
+K - 1;
+K-1;
+K /2;
+K /2 + J /3;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (bareword)
+      (number)))
+  (expression_statement
+    (binary_expression
+      (binary_expression
+        (bareword)
+        (number))
+      (binary_expression
+        (bareword)
+        (number)))))

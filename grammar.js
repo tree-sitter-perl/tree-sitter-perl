@@ -287,9 +287,14 @@ module.exports = grammar({
     /* a decimal integer glued to `..`; every other number is the lexer's.
      * See the scanner. */
     $.number,
-    /* the `*` of a glob: not where a blank after it makes it the
-     * multiplication after a bareword (`K * 2`). See the scanner. */
+    /* the sigil of a glob, a hash and a sub: not where, after a bareword, the
+     * blanks around it make it the operator (`K * 2`, `K%2`). See the scanner. */
     $._glob_star,
+    $._hash_sigil,
+    $._amper_sigil,
+    /* zero-width, between a bareword and the sign, sigil or slash its first
+     * argument begins with (`ok -$x, 1`). See the scanner. */
+    $._argument_ahead_zw,
     /* error condition must always be last; we don't use this in the grammar */
     $._ERROR
   ],
@@ -1048,11 +1053,12 @@ module.exports = grammar({
     // automatically used as the callback, as per the perl docs. the callback can be
     // either a block, a bareword or a scalar. we don't bother with _tricky_hashref b/c
     // its sufficiently unlikely that somone is trying to numerical sort a single
-    // hashref
+    // hashref. the callback's name may be followed by the marker any bareword
+    // may be (`sort by_n %h`)
     _sort_routine: $ => choice(prec(1, alias($._bareword, $.function)), $.block, prec(1, $.scalar)),
     sort_expression: $ => prec.left(TERMPREC.LSTOP, choice(
-      seq('sort', optional(field('callback', $._sort_routine)), field('list', $._listexpr)),
-      seq('sort', '(', $._NONASSOC, optional(field('callback', $._sort_routine)), field('list', $._listexpr), endThen($, ')')),
+      seq('sort', optseq(field('callback', $._sort_routine), optional($._argument_ahead_zw)), field('list', $._listexpr)),
+      seq('sort', '(', $._NONASSOC, optseq(field('callback', $._sort_routine), optional($._argument_ahead_zw)), field('list', $._listexpr), endThen($, ')')),
     )),
 
 
@@ -1123,16 +1129,17 @@ module.exports = grammar({
         choice(
           // The no-paren list-op form. Builtin LIST operators (print, split,
           // join, …) keep regex-after-bareword behavior (`split /,/`, `print
-          // /x/`). For generic/userland barewords we apply PPI's heuristic: a
-          // following `/` is division by default, NOT a regex. The
-          // `_no_search_slash_plz` marker suppresses the search-slash token so
-          // `FOO / 1.05` lexes the `/` as division (the bareword then falls
-          // through to a plain term in a binary_expression). This sacrifices
-          // `myfunc /x/` (becomes division), but `myfunc(/x/)` is unaffected
-          // (parens make it unambiguous).
+          // /x/`). A userland bareword is taken for a sub that takes a list,
+          // unless the blanks say it is a term: `_argument_ahead_zw` comes
+          // before a sign, sigil or slash with a blank before it and none after
+          // (`f -$x, 1`, `f /x/`), and with it the bareword is a call.
+          // Otherwise the `_no_search_slash_plz` marker suppresses the
+          // search-slash token so `FOO / 1.05` lexes the `/` as division (the
+          // bareword then falls through to a plain term in a
+          // binary_expression).
           seq(field('function', alias($._listop_keyword, $.function)), field('arguments', $._listexpr)),
           seq(field('function', alias($._indirob_listop, $.function)), field('arguments', $._listexpr)),
-          seq(field('function', $.function), optional($._no_search_slash_plz), field('arguments', $._listexpr)),
+          seq(field('function', $.function), optional(choice($._no_search_slash_plz, $._argument_ahead_zw)), field('arguments', $._listexpr)),
           seq(field('function', $.function), $.indirect_object, field('arguments', $._listexpr)),
           seq(field('function', alias($._indirob_listop, $.function)), $.indirect_object, field('arguments', $._listexpr)),
           // we handle this_takes_a_block { thing; other_thing }; here. we don't wanna accept an indirob of scalar tho
@@ -1212,8 +1219,8 @@ module.exports = grammar({
     _declare_array: $ => seq('@', choice($.varname, $._var_indirob_autoquote)),
     _signature_array: $ => seq('@', $._signature_varname),
     // these need to have higher prec than the equivalent operator symbols
-    _HASH_PERCENT: $ => alias(token(prec(2, '%')), '%'), // self-aliasing b/c token
-    _SUB_AMPER: $ => alias(token(prec(2, '&')), '&'), // self-aliasing b/c token
+    _HASH_PERCENT: $ => alias($._hash_sigil, '%'),
+    _SUB_AMPER: $ => alias($._amper_sigil, '&'),
     _GLOB_STAR: $ => alias($._glob_star, '*'),
 
     hash: $ => seq($._HASH_PERCENT, $._var_indirob),
