@@ -11,7 +11,9 @@
     ; match if there's a single `e` in the modifiers list
   (#match? @_modifiers "e")
   (#not-match? @_modifiers "e.*e")
-  (#set! injection.language "perl"))
+  ; the variables are nodes of their own: without them the code has holes
+  (#set! injection.language "perl")
+  (#set! injection.include-children))
 
 ; inject a language into a heredoc body based on its terminator, so
 ; `my $q = <<SQL; ... SQL` highlights the body as SQL, `<<HTML` as HTML, etc.

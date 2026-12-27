@@ -33,3 +33,6 @@ s/^pattern$/replacement/;
 #              ^^ string
 qr{\b{wb}};
 #  ^^^^^^ string.escape
+
+s/VERSION/$self->version/e;
+#                 ^^^^ method.call
