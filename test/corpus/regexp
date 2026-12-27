@@ -532,3 +532,49 @@ $t =~ s$a$b$;
       (substitution_regexp
         (regexp_content)
         (replacement)))))
+
+================================================================================
+a bracket after an escape opens no subscript, whatever it holds
+================================================================================
+m{\d{$n}};
+m[\d[$n]];
+m{\d{$n,}};
+s{\d{$n}}{$n + 1}e;
+m/\$x{$n}/;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (match_regexp
+      (regexp_content
+        (escape_sequence)
+        (scalar
+          (varname)))))
+  (expression_statement
+    (match_regexp
+      (regexp_content
+        (escape_sequence)
+        (scalar
+          (varname)))))
+  (expression_statement
+    (match_regexp
+      (regexp_content
+        (escape_sequence)
+        (scalar
+          (varname)))))
+  (expression_statement
+    (substitution_regexp
+      (regexp_content
+        (escape_sequence)
+        (scalar
+          (varname)))
+      (replacement
+        (scalar
+          (varname)))
+      (substitution_regexp_modifiers)))
+  (expression_statement
+    (match_regexp
+      (regexp_content
+        (escape_sequence)
+        (scalar
+          (varname))))))

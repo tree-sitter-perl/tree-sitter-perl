@@ -188,9 +188,6 @@ static bool closer_opens_next_string(TSLexer *lexer, int32_t quote, bool crossed
  * and `m{ "{" }` are unterminated to perl too.  Backslash-as-delimiter
  * (`q\...\`) cannot also escape.
  *
- * leads_with_delim: optional, paired only -- body's first non-space char is
- * the opener again (m{{...}}); see TSPQuote.body_leads_with_delim.
- *
  * budget: bytes to look through, or -1 for all of them.  Running out counts
  * as unterminated.
  *
@@ -200,27 +197,17 @@ static bool closer_opens_next_string(TSLexer *lexer, int32_t quote, bool crossed
  * MUST follow MARK_END, or the lookahead extends the token.
  */
 typedef enum { QUOTE_CLOSED, QUOTE_RAN_TO_EOF, QUOTE_GAVE_UP } QuoteAhead;
-static QuoteAhead quote_closer_ahead(TSLexer *lexer, int32_t opener, bool bare,
-                                     bool *leads_with_delim, long budget) {
+static QuoteAhead quote_closer_ahead(TSLexer *lexer, int32_t opener, bool bare, long budget) {
   int32_t closer = close_for_open(opener);
   bool paired = closer != 0;
   if (!paired)
     closer = opener;
 
-  if (leads_with_delim)
-    *leads_with_delim = false;
   int depth = 1;
   bool crossed_line = false;
   int32_t before[2] = {0, 0};
 
   bool backslash_escapes = opener != '\\';
-
-  if (paired && leads_with_delim) {
-    while (!lexer->eof(lexer) && is_tsp_whitespace(lexer->lookahead))
-      lexer->advance(lexer, false);
-    if (!lexer->eof(lexer) && lexer->lookahead == opener)
-      *leads_with_delim = true;
-  }
 
   while (!lexer->eof(lexer)) {
     if (budget >= 0 && budget-- == 0)
@@ -260,22 +247,6 @@ static QuoteAhead quote_closer_ahead(TSLexer *lexer, int32_t opener, bool bare,
 
 typedef struct {
   int32_t open, close, count;
-  /* Recognises a pattern-LEADING '['/'{' -- the quote's own opening delimiter
-   * appearing (after optional whitespace) as the literal first element of the
-   * body (m{{...}}, qr{ {...} }, s{{...}}, m[[...]]) -- where the S_intuit_more
-   * subscript heuristic (tsp_intuit_more) has no preceding variable to weigh and
-   * so must not be consulted.
-   *
-   * Decided ONCE by a bounded lookahead at the opening delimiter (see the open
-   * handler), where the lexer sits exactly at the body start: if the first
-   * non-space body char is the delimiter again, the body leads with a literal
-   * group.  Looking at the actual first char sidesteps both problems of the
-   * earlier column+flag scheme -- columns repeat across lines, and the scanner
-   * can't see grammar-lexed interpolation -- because we never have to ask "has
-   * content been seen?": we just check what the first char *is*.
-   *
-   * Set at the opener, consumed (cleared) by that first bracket. */
-  bool body_leads_with_delim;
   /* A `"` string opened by `\"` in code interpolated into an outer `"` string
    * (`"@{[ f(\"x\") ]}"`). perl strips the backslash from an escaped
    * delimiter before it parses the block, so the code sees `f("x")`. Such a
@@ -283,7 +254,7 @@ typedef struct {
   bool escaped;
 } TSPQuote;
 
-static TSPQuote tspquote_new() { return (TSPQuote){0, 0, 0, false, false}; }
+static TSPQuote tspquote_new() { return (TSPQuote){0, 0, 0, false}; }
 
 enum HeredocState { HEREDOC_NONE, HEREDOC_START, HEREDOC_UNKNOWN, HEREDOC_CONTINUE, HEREDOC_END };
 
@@ -345,18 +316,14 @@ static bool delim_is_unclosed(LexerState *state, int32_t opener) {
   return opener > 0 && opener < 128 && (state->unclosed_delims[opener >> 6] >> (opener & 63) & 1);
 }
 
-static bool quote_terminated(TSLexer *lexer, LexerState *state, int32_t opener, bool bare,
-                             bool *leads_with_delim) {
+static bool quote_terminated(TSLexer *lexer, LexerState *state, int32_t opener, bool bare) {
   long budget = -1;
   if (delim_is_unclosed(state, opener)) {
-    if (!close_for_open(opener)) {
-      if (leads_with_delim)
-        *leads_with_delim = false;
+    if (!close_for_open(opener))
       return false;
-    }
     budget = UNCLOSED_DELIM_BUDGET;
   }
-  QuoteAhead ahead = quote_closer_ahead(lexer, opener, bare, leads_with_delim, budget);
+  QuoteAhead ahead = quote_closer_ahead(lexer, opener, bare, budget);
   if (ahead == QUOTE_CLOSED)
     return true;
   if (opener > 0 && opener < 128 && ahead == QUOTE_RAN_TO_EOF)
@@ -425,20 +392,6 @@ static void lexerstate_pop_quote(LexerState *state, int32_t idx) {
 static bool lexerstate_is_paired_delimiter(LexerState *state) {
   TSPQuote *q = array_back(&state->quotes);
   return !!q->open;
-}
-
-/* Is `c` the innermost quote's pattern-leading bracket -- the delimiter-matching
- * '['/'{' the open-handler lookahead flagged as the body's first literal element?
- * One-shot: clears the flag so a later same-delimiter bracket is treated as
- * ordinary (subscript/class) content. */
-static bool lexerstate_take_body_lead(LexerState *state, int32_t c) {
-  if (!state->quotes.size) return false;
-  TSPQuote *q = array_back(&state->quotes);
-  if (q->body_leads_with_delim && c == q->open) {
-    q->body_leads_with_delim = false;
-    return true;
-  }
-  return false;
 }
 
 //   in order to emulate a sublex, we basically need to have a new escape type character
@@ -1545,7 +1498,7 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
     MARK_END; /* token is just the quote */
     // after m, s, qr and friends the closer is followed by flags or a second part
     bool bare = !valid_symbols[TOKEN_QUOTELIKE_BEGIN];
-    if (!quote_terminated(lexer, state, '\'', bare, NULL)) {
+    if (!quote_terminated(lexer, state, '\'', bare)) {
       if (is_ERROR || !valid_symbols[TOKEN_UNTERMINATED_QUOTE]) return false;
       TOKEN(TOKEN_UNTERMINATED_QUOTE);
     }
@@ -1567,7 +1520,7 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
   if (valid_symbols[TOKEN_DOUBLE_QUOTE] && c == '"') {
     ADVANCE_C;
     MARK_END;
-    if (!quote_terminated(lexer, state, '"', !valid_symbols[TOKEN_QUOTELIKE_BEGIN], NULL)) {
+    if (!quote_terminated(lexer, state, '"', !valid_symbols[TOKEN_QUOTELIKE_BEGIN])) {
       if (is_ERROR || !valid_symbols[TOKEN_UNTERMINATED_QUOTE]) return false;
       TOKEN(TOKEN_UNTERMINATED_QUOTE);
     }
@@ -1607,56 +1560,48 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
    * heuristic (tsp_intuit_more) to decide.  When it's a class/quantifier we
    * emit a literal opener (aliased back to '[' / '{' in the grammar); when
    * it's a subscript we decline so the grammar's token.immediate('[' / '{')
-   * takes over. */
+   * takes over.  The heuristic weighs a variable's subscript, so it is only
+   * asked right after one: the parser takes a subscript opener nowhere else
+   * (not after an escape, m{\d{$n}}, nor first in the pattern, m{{...}}). */
   if ((valid_symbols[TOKEN_REGEXP_OPEN_BRACKET] && c == '[') ||
       (valid_symbols[TOKEN_REGEXP_OPEN_BRACE] && c == '{')) {
-    /* A pattern-LEADING '['/'{' that is the quote's own opening delimiter is a
-     * balanced nested delimiter (m{{...}}, qr{ {...} }, s{{...}}, m[[...]]),
-     * NOT a subscript: there is no preceding variable for intuit_more to weigh,
-     * and its subscript verdict here would be meaningless.  Fall through to the
-     * Q/QQ content scanner, which consumes the opener while tracking the nesting
-     * count so the matching inner close doesn't terminate the quote early.
-     * Anything beyond the leading position is genuinely ambiguous again, so the
-     * heuristic below applies as before. */
-    bool leading = lexerstate_take_body_lead(state, c);
-    if (leading) {
-      /* leave the opener for the content scanner below */
-    } else {
     int32_t open = c;
-    int32_t close = (open == '[') ? ']' : '}';
-
-    char buf[256];
-    int n = 0;
-    buf[n++] = (char)open;
+    bool after_variable =
+      valid_symbols[open == '[' ? TOKEN_INTERP_OPEN_BRACKET : TOKEN_INTERP_OPEN_BRACE];
 
     ADVANCE_C;   /* consume the opener... */
     MARK_END;    /* ...the emitted token is exactly that one char */
 
-    /* Read ahead to gather the construct for the heuristic, stopping once we
-     * have buffered the matching close (so intuit_more can find it) or we run
-     * out of room / input.  These advances past MARK_END are pure lookahead;
-     * the token stays one char wide.  Non-ASCII collapses to a placeholder
-     * since the heuristic is ASCII-only by design (a best-effort gap). */
-    while (n < (int)sizeof(buf) && !lexer->eof(lexer)) {
-      buf[n++] = (c > 0 && c < 0x80) ? (char)c : (char)0x7f;
-      if (c == close) break;
-      ADVANCE_C;
+    if (after_variable) {
+      int32_t close = (open == '[') ? ']' : '}';
+      char buf[256];
+      int n = 0;
+      buf[n++] = (char)open;
+
+      /* Read ahead to gather the construct for the heuristic, stopping once we
+       * have buffered the matching close (so intuit_more can find it) or we run
+       * out of room / input.  These advances past MARK_END are pure lookahead;
+       * the token stays one char wide.  Non-ASCII collapses to a placeholder
+       * since the heuristic is ASCII-only by design (a best-effort gap). */
+      while (n < (int)sizeof(buf) && !lexer->eof(lexer)) {
+        buf[n++] = (c > 0 && c < 0x80) ? (char)c : (char)0x7f;
+        if (c == close) break;
+        ADVANCE_C;
+      }
+
+      /* subscript: let the grammar's immediate '[' / '{' win */
+      if (tsp_intuit_more(buf, n)) return false;
     }
 
-    if (!tsp_intuit_more(buf, n)) {
-      /* If this class/quantifier opener is also the quote's own delimiter
-       * (`m{ \d{2} }`, `m[ [abc] ]`), it opens a nested level — bump the count
-       * so the matching inner close doesn't terminate the quote early. The
-       * content scanner does this when it consumes `{`/`[` inline; we must do
-       * the same here, since we only reach this branch when the opener leads a
-       * scan (e.g. right after an escape) and the content scanner is bypassed. */
-      int32_t qi = lexerstate_is_quote_opener(state, open);
-      if (qi) lexerstate_saw_opener(state, qi);
-      TOKEN(open == '[' ? TOKEN_REGEXP_OPEN_BRACKET : TOKEN_REGEXP_OPEN_BRACE);
-    }
-    /* subscript: let the grammar's immediate '[' / '{' win */
-    return false;
-    }
+    /* If this opener is also the quote's own delimiter (`m{ \d{2} }`,
+     * `m[ [abc] ]`, `m{{...}}`), it opens a nested level: bump the count so the
+     * matching inner close doesn't terminate the quote early. The content
+     * scanner does this when it consumes `{`/`[` inline; we must do the same
+     * here, since an opener that leads a scan (e.g. right after an escape)
+     * bypasses it. */
+    int32_t qi = lexerstate_is_quote_opener(state, open);
+    if (qi) lexerstate_saw_opener(state, qi);
+    TOKEN(open == '[' ? TOKEN_REGEXP_OPEN_BRACKET : TOKEN_REGEXP_OPEN_BRACE);
   }
 
   // A column-0 `=` that opens a quote-like (`q\n=x=`) or ends part of one
@@ -1799,8 +1744,7 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
 
     // Decide before the pop/push below: bailing out after it would strand the
     // pattern's quote in a multi-part s{}{}.
-    bool leads_with_delim = false;
-    bool terminated = quote_terminated(lexer, state, delim, false, &leads_with_delim);
+    bool terminated = quote_terminated(lexer, state, delim, false);
     if (!terminated && (is_ERROR || !valid_symbols[TOKEN_UNTERMINATED_QUOTE]))
       return false;
 
@@ -1818,8 +1762,6 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
     if (!terminated) TOKEN(TOKEN_UNTERMINATED_QUOTE);
 
     lexerstate_push_quote(state, delim);
-    if (leads_with_delim)
-      array_back(&state->quotes)->body_leads_with_delim = true;
     TOKEN(TOKEN_QUOTELIKE_BEGIN);
   }
 
