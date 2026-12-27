@@ -101,6 +101,7 @@ enum TokenType {
   /* `async`/`try` contextual keywords, emitted only in keyword position */
   TOKEN_KW_ASYNC,
   TOKEN_KW_TRY,
+  TOKEN_KW_FIELD,
   /* a subscript opener glued to an interpolated variable */
   TOKEN_INTERP_OPEN_BRACKET,
   TOKEN_INTERP_OPEN_BRACE,
@@ -840,6 +841,45 @@ void tree_sitter_perl_external_scanner_deserialize(void *payload, const char *bu
   }
 }
 
+/* Whether what follows the word `field` is a declaration, from its sigil on:
+ * a plain variable, then an initializer, an attribute or the end of the
+ * statement.  A `{` after a blank is Object::Pad's initializer block; glued to
+ * the name it is a subscript. */
+static bool field_declares(TSLexer *lexer) {
+  lexer->advance(lexer, false);
+  if (!isidfirst(lexer->lookahead)) return false;
+  while (isidcont(lexer->lookahead)) lexer->advance(lexer, false);
+  if (lexer->lookahead == '{') return false;
+  while (is_tsp_whitespace(lexer->lookahead) || lexer->lookahead == '#') {
+    if (lexer->lookahead == '#')
+      while (!lexer->eof(lexer) && lexer->lookahead != '\n') lexer->advance(lexer, false);
+    else
+      lexer->advance(lexer, false);
+  }
+  if (lexer->eof(lexer)) return true;
+  int32_t c = lexer->lookahead;
+  switch (c) {
+    case ';':
+    case '}':
+    case '{':
+      return true;
+    case ':':
+      lexer->advance(lexer, false);
+      return lexer->lookahead != ':';
+    case '=':
+      lexer->advance(lexer, false);
+      return lexer->lookahead != '>' && lexer->lookahead != '=' && lexer->lookahead != '~';
+    case '/':
+    case '|':
+      lexer->advance(lexer, false);
+      if (lexer->lookahead != c) return false;
+      lexer->advance(lexer, false);
+      return lexer->lookahead == '=';
+    default:
+      return false;
+  }
+}
+
 static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symbols) {
   bool is_ERROR = valid_symbols[TOKEN_ERROR];
   bool skipped_whitespace = false;
@@ -1166,7 +1206,8 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
   bool recovery_pending = any_recovery_valid && (crossed_newline || recovery_emitted);
   bool enter_oo = oo_kw_valid && !recovery_pending && (c == 'c' || c == 'r' || c == 'm');
   bool enter_asynctry = asynctry_valid && (c == 'a' || c == 't');
-  if (!is_ERROR && (enter_oo || enter_asynctry)) {
+  bool enter_field = valid_symbols[TOKEN_KW_FIELD] && !recovery_pending && c == 'f';
+  if (!is_ERROR && (enter_oo || enter_asynctry || enter_field)) {
     char word[8];
     int wlen = 0;
     // On a new line the block mark goes out before the keyword, once.
@@ -1242,6 +1283,15 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
         // async's own fat comma and wrongly autoquote `async` (`async send=>1`).
         return false;
       }
+    }
+
+    // `field $x` declares when a plain variable follows and then what a
+    // declaration goes on with; Test2's `field a => 1`, `field $k => 1` and
+    // `field $h{k} => 1` are calls.
+    if (valid_symbols[TOKEN_KW_FIELD] && strcmp(word, "field") == 0 &&
+        (c == '$' || c == '@' || c == '%')) {
+      if (field_declares(lexer)) TOKEN(TOKEN_KW_FIELD);
+      return false;
     }
 
     // `class NAME` / `role NAME` — a name following => declaration; else bareword.

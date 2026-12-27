@@ -260,9 +260,11 @@ module.exports = grammar({
     $._KW_METHOD,
     /* `async` emitted as a keyword only before `{`/`sub`/`method`; `try` only
      * before a block `{`.  Otherwise the words lex as ordinary barewords so
-     * `async(...)`/`try(1,2,3)`/`try => 1` parse as calls/terms. */
+     * `async(...)`/`try(1,2,3)`/`try => 1` parse as calls/terms.  `field` only
+     * before a declaration, so Test2's `field a => 1` is a call. */
     $._KW_ASYNC,
     $._KW_TRY,
+    $._KW_FIELD,
     /* `[`/`{` glued to an interpolated variable, in a string quoted with that
      * bracket (`qq{$h{k}}`): its subscript, taken before the content scanner
      * can count it as a nested delimiter. */
@@ -955,7 +957,7 @@ module.exports = grammar({
 
     variable_declaration: $ => prec.left(TERMPREC.QUESTION_MARK + 1,
       seq(
-        choice('my', 'state', 'our', 'field'),
+        choice('my', 'state', 'our', alias($._KW_FIELD, 'field')),
         choice(
           // typed lexical: `my Dog $spot` — an optional class/type name (a
           // package name, possibly `::`-qualified) before the variable.
