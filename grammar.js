@@ -527,9 +527,11 @@ module.exports = grammar({
       alias($._KW_TRY, 'try'),
       field('try_block', alias($._body_block, $.block)),
       // regular perl only permits catch(VAR) but we get easy compatibility
-      // with Syntax::Keyword::Try too by being a bit more flexible
-      optseq('catch', optseq('(', field('catch_expr', $._expr), endThen($, ')')),
-        field('catch_block', alias($._body_block, $.block))),
+      // with Syntax::Keyword::Try too by being a bit more flexible; its typed
+      // catches come several to a try, and only the last may go without `(...)`,
+      // so the n-th catch_expr goes with the n-th catch_block
+      repeat(seq('catch', optseq('(', field('catch_expr', $._expr), endThen($, ')')),
+        field('catch_block', alias($._body_block, $.block)))),
       optseq('finally',
         field('finally_block', alias($._body_block, $.block))),
     ),
