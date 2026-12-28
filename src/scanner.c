@@ -750,16 +750,24 @@ static bool is_interpolation_escape(int32_t c) { return c < 256 && tsp_strchr("$
  * full entries).  Whatever room is left holds quotes.  A deeply nested (or, in a
  * mid-edit buffer, deeply *unclosed*) interpolation like `qq{ ${\ qq{ ... }} }`
  * stacks one quote per level and can blow past this; we cap it.  Truncating the
- * stack degrades parsing of pathologically-nested input (>~59 levels) but keeps it
+ * stack degrades parsing of pathologically-nested input (>~65 levels) but keeps it
  * BOUNDED — the same graceful-degradation contract the heredoc overflow already uses.
+ *
+ * The runtime compares saved states byte for byte, so only values the scanner
+ * set are saved: never a whole struct, whose padding is uninitialised memory,
+ * nor the characters past a delimiter's length.  Else equal states look
+ * different and the same input can parse two ways.
  */
+#define SAVE(value) (memcpy(&buffer[size], &(value), sizeof(value)), size += sizeof(value))
+#define LOAD(value) (memcpy(&(value), &buffer[size], sizeof(value)), size += sizeof(value))
+#define SERIALIZED_QUOTE_SIZE (3 * (int)sizeof(int32_t) + (int)sizeof(bool))
 #define SER_FIXED_OVERHEAD \
   (1 /* quote_count   */ + 1 /* ended_line */ + 1 /* any unclosed_delims */ + 16 /* unclosed_delims */ + \
    1 /* heredoc_state */ + 1 /* heredoc_count */ + \
    HEREDOC_QUEUE_MAX * (1 /* interpolates */ + 1 /* indents */ + 1 /* started */ + (int)sizeof(TSPString)) + \
    1 /* prev_sent */)
 #define MAX_SERIALIZED_QUOTES \
-  ((TREE_SITTER_SERIALIZATION_BUFFER_SIZE - SER_FIXED_OVERHEAD) / (int)sizeof(TSPQuote))
+  ((TREE_SITTER_SERIALIZATION_BUFFER_SIZE - SER_FIXED_OVERHEAD) / SERIALIZED_QUOTE_SIZE)
 
 unsigned int tree_sitter_perl_external_scanner_serialize(void *payload, char *buffer) {
   LexerState *state = payload;
@@ -772,10 +780,13 @@ unsigned int tree_sitter_perl_external_scanner_serialize(void *payload, char *bu
   }
   buffer[size++] = (char)quote_count;
 
-  if (quote_count > 0) {
-    memcpy(&buffer[size], state->quotes.contents, quote_count * sizeof(TSPQuote));
+  for (size_t i = 0; i < quote_count; i++) {
+    TSPQuote *q = array_get(&state->quotes, i);
+    SAVE(q->open);
+    SAVE(q->close);
+    SAVE(q->count);
+    SAVE(q->escaped);
   }
-  size += quote_count * sizeof(TSPQuote);
 
   // Serialize the heredoc consume state, then the whole pending FIFO queue:
   // a count byte followed by each entry's flags + delimiter.
@@ -786,8 +797,8 @@ unsigned int tree_sitter_perl_external_scanner_serialize(void *payload, char *bu
     buffer[size++] = (char)e->interpolates;
     buffer[size++] = (char)e->indents;
     buffer[size++] = (char)e->started;
-    memcpy(&buffer[size], &e->delim, sizeof(TSPString));
-    size += sizeof(TSPString);
+    SAVE(e->delim.length);
+    for (int c = 0; c < e->delim.length && c < MAX_TSPSTRING_LEN; c++) SAVE(e->delim.contents[c]);
   }
   buffer[size++] = (char)state->prev_sent;
   buffer[size++] = (char)state->ended_line;
@@ -817,8 +828,13 @@ void tree_sitter_perl_external_scanner_deserialize(void *payload, const char *bu
     if (quote_count > 0) {
       array_reserve(&state->quotes, quote_count);
       state->quotes.size = quote_count;
-      memcpy(state->quotes.contents, &buffer[size], quote_count * sizeof(TSPQuote));
-      size += quote_count * sizeof(TSPQuote);
+      for (size_t i = 0; i < quote_count; i++) {
+        TSPQuote *q = array_get(&state->quotes, i);
+        LOAD(q->open);
+        LOAD(q->close);
+        LOAD(q->count);
+        LOAD(q->escaped);
+      }
     }
 
     // Deserialize the heredoc consume state and the pending FIFO queue.
@@ -830,8 +846,8 @@ void tree_sitter_perl_external_scanner_deserialize(void *payload, const char *bu
       e->interpolates = (bool)buffer[size++];
       e->indents = (bool)buffer[size++];
       e->started = (bool)buffer[size++];
-      memcpy(&e->delim, &buffer[size], sizeof(TSPString));
-      size += sizeof(TSPString);
+      LOAD(e->delim.length);
+      for (int c = 0; c < e->delim.length && c < MAX_TSPSTRING_LEN; c++) LOAD(e->delim.contents[c]);
     }
     state->prev_sent = (enum PrevSent)buffer[size++];
     state->ended_line = (bool)buffer[size++];
@@ -841,6 +857,7 @@ void tree_sitter_perl_external_scanner_deserialize(void *payload, const char *bu
     state->heredoc_count = 0;
     state->heredoc_state = HEREDOC_NONE;
     state->ended_line = false;
+    state->prev_sent = SENT_NOTHING;
   }
 }
 
