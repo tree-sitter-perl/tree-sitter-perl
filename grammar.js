@@ -140,8 +140,8 @@ const subExtensions = ($) => repeat(choice('extended', alias($._KW_ASYNC, 'async
  *
  */
 const optseq = (...terms) => optional(seq(...terms))
-const paren_list_of = rule =>
-  seq('(', repeat(seq(optional(rule), ',')), optional(rule), ')')
+const paren_list_of = ($, rule) =>
+  seq('(', repeat(seq(optional(rule), $._PERLY_COMMA)), optional(rule), ')')
 
 module.exports = grammar({
   name: 'perl',
@@ -523,7 +523,7 @@ module.exports = grammar({
     _for_initializer: $ => choice(
       seq(optional(choice('my', 'state', 'our')), field('variable', $.scalar)),
       seq(optional(choice('my', 'state', 'our')), field('variable', $.refalias_variable)),
-      seq('my', paren_list_of(field('variables', $.scalar))),
+      seq('my', paren_list_of($, field('variables', $.scalar))),
     ),
     for_statement: $ =>
       seq($._KW_FOR,
@@ -991,7 +991,7 @@ module.exports = grammar({
     // keeps the nested-group `(` unambiguous.
     _decl_variable_list_body: $ => seq(
       field('variables', $._decl_variable_list_element),
-      repeat(seq(',', optional(field('variables', $._decl_variable_list_element))))
+      repeat(seq($._PERLY_COMMA, optional(field('variables', $._decl_variable_list_element))))
     ),
 
     // `my (undef, $x)`: only the bare word, so that no expression can end

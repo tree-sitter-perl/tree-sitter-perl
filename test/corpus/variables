@@ -649,3 +649,38 @@ $^ | 1;
       (scalar
         (varname))
       (number))))
+
+================================================================================
+a fat comma in a declaration list
+================================================================================
+my ($s => $i) = %$d;
+our ($s, => $i);
+for my ($k => $v) (%h) {}
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (assignment_expression
+      (variable_declaration
+        (scalar
+          (varname))
+        (scalar
+          (varname)))
+      (hash
+        (varname
+          (scalar
+            (varname))))))
+  (expression_statement
+    (variable_declaration
+      (scalar
+        (varname))
+      (scalar
+        (varname))))
+  (for_statement
+    (scalar
+      (varname))
+    (scalar
+      (varname))
+    (hash
+      (varname))
+    (block)))
