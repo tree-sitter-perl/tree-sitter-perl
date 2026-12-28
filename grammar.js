@@ -295,6 +295,8 @@ module.exports = grammar({
     /* zero-width, between a bareword and the sign, sigil or slash its first
      * argument begins with (`ok -$x, 1`). See the scanner. */
     $._argument_ahead_zw,
+    /* zero-width, between `not` and the parenthesis that makes it a call */
+    $._not_paren_ahead_zw,
     /* error condition must always be last; we don't use this in the grammar */
     $._ERROR
   ],
@@ -848,8 +850,15 @@ module.exports = grammar({
     // (which live in lowprec_logical_expression at the _expr level) `not` is a
     // _term and may appear e.g. on the RHS of an assignment. Its operand is a
     // listexpr, so it binds looser than the comma but tighter than and/or.
-    logical_not_expression: $ =>
+    // Behind a parenthesis, blank or not, it is a function call instead
+    // (toke.c: FUN1), so it ends at the `)`: `not($a) || $b` is `(!$a) || $b`.
+    // The scanner decides it. Left to precedence, `not (…),` resolved one way
+    // where a comma may follow the term and another where it may not, and every
+    // such place kept its own copy of the expression tower.
+    logical_not_expression: $ => choice(
       prec.right(TERMPREC.NOTOP, unop_pre('not', $._listexpr)),
+      prec(TERMPREC.PAREN, seq(field('operator', 'not'), $._not_paren_ahead_zw, field('operand', choice($.parenthesized_expression, $.stub_expression)))),
+    ),
     preinc_expression: $ =>
       prec(TERMPREC.PREINC, unop_pre(choice('++', '--'), $._term)),
     postinc_expression: $ =>

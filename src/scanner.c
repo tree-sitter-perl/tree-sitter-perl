@@ -123,6 +123,7 @@ enum TokenType {
   TOKEN_HASH_SIGIL,
   TOKEN_AMPER_SIGIL,
   TOKEN_ARGUMENT_AHEAD_ZW,
+  TOKEN_NOT_PAREN_AHEAD_ZW,
   /* error condition is always last */
   TOKEN_ERROR
 };
@@ -1206,6 +1207,11 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
       if ((c >= '0' && c <= '9') || c == '$' || c == '@' || c == '(') return false;
     }
     TOKEN(TOKEN_ARGUMENT_AHEAD_ZW);
+  }
+
+  if (!is_ERROR && valid_symbols[TOKEN_NOT_PAREN_AHEAD_ZW] && c == '(') {
+    MARK_END;
+    TOKEN(TOKEN_NOT_PAREN_AHEAD_ZW);
   }
 
   /* The sigils of a glob, a hash and a sub are operators too after a term.  The
