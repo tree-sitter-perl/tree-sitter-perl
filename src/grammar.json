@@ -1789,8 +1789,8 @@
                         ]
                       },
                       {
-                        "type": "STRING",
-                        "value": ","
+                        "type": "SYMBOL",
+                        "name": "_PERLY_COMMA"
                       }
                     ]
                   }
@@ -5689,8 +5689,8 @@
             "type": "SEQ",
             "members": [
               {
-                "type": "STRING",
-                "value": ","
+                "type": "SYMBOL",
+                "name": "_PERLY_COMMA"
               },
               {
                 "type": "CHOICE",
