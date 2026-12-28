@@ -524,3 +524,56 @@ $h{-ee
       (container_variable
         (varname))
       (autoquoted_bareword))))
+
+================================================================================
+a backslash in code takes a reference, it quotes nothing
+================================================================================
+bless \$self => $class;
+f(\%copy => 1, \&cb => 2, \word => 3);
+@{\&list};
+f(\(<<'END'));
+text
+END
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (list_expression
+        (refgen_expression
+          (scalar
+            (varname)))
+        (scalar
+          (varname)))))
+  (expression_statement
+    (function_call_expression
+      (function)
+      (list_expression
+        (refgen_expression
+          (hash
+            (varname)))
+        (number)
+        (refgen_expression
+          (function
+            (varname)))
+        (number)
+        (refgen_expression
+          (autoquoted_bareword))
+        (number))))
+  (expression_statement
+    (array
+      (varname
+        (block
+          (expression_statement
+            (refgen_expression
+              (function
+                (varname))))))))
+  (expression_statement
+    (function_call_expression
+      (function)
+      (refgen_expression
+        (parenthesized_expression
+          (heredoc_token)))))
+  (heredoc_content
+    (heredoc_end)))

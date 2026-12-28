@@ -1863,7 +1863,11 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
     TOKEN(TOKEN_QUOTELIKE_BEGIN);
   }
 
+  // Only a string has escapes. In code the backslash takes a reference, and
+  // eating it here would hand the word behind it to the autoquote below
+  // (`bless \$self => $class`).
   if (c == '\\' &&
+      (valid_symbols[TOKEN_ESCAPE_SEQUENCE] || valid_symbols[TOKEN_ESCAPED_DELIMITER]) &&
       // If we're inside a quotelike that is using the `\` as a delimiter then
       // this doesn't count
       !(valid_symbols[TOKEN_QUOTELIKE_END] && lexerstate_is_quote_closer(state, '\\'))) {
