@@ -1212,3 +1212,60 @@ print STDERR * $x;
         (varname
           (scalar
             (varname)))))))
+
+================================================================================
+not (...) is a call that ends at its parenthesis
+================================================================================
+ok(not($a), 1);
+grep not($_), @list;
+not ($a) || $b;
+$a ? not($b) : 1;
+not();
+not $a, $b;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (function_call_expression
+      (function)
+      (list_expression
+        (logical_not_expression
+          (parenthesized_expression
+            (scalar
+              (varname))))
+        (number))))
+  (expression_statement
+    (map_grep_expression
+      (logical_not_expression
+        (parenthesized_expression
+          (scalar
+            (varname))))
+      (array
+        (varname))))
+  (expression_statement
+    (binary_expression
+      (logical_not_expression
+        (parenthesized_expression
+          (scalar
+            (varname))))
+      (scalar
+        (varname))))
+  (expression_statement
+    (conditional_expression
+      (scalar
+        (varname))
+      (logical_not_expression
+        (parenthesized_expression
+          (scalar
+            (varname))))
+      (number)))
+  (expression_statement
+    (logical_not_expression
+      (stub_expression)))
+  (expression_statement
+    (logical_not_expression
+      (list_expression
+        (scalar
+          (varname))
+        (scalar
+          (varname))))))
