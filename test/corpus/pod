@@ -186,3 +186,32 @@ $y =head1();
         (varname))
       (function_call_expression
         (function)))))
+
+================================================================================
+any non-letter ends the word =cut
+================================================================================
+=pod
+
+not =cut=, nor
+
+=cutter
+
+=cut=
+f();
+
+=pod
+
+=
+=cut2
+g();
+--------------------------------------------------------------------------------
+
+(source_file
+  (pod)
+  (expression_statement
+    (function_call_expression
+      (function)))
+  (pod)
+  (expression_statement
+    (function_call_expression
+      (function))))
