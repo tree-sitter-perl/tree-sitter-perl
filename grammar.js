@@ -165,6 +165,7 @@ module.exports = grammar({
     none: $ => [],
   },
   inline: $ => [
+    $._interp_ref,
     $._bareword_name,
     $._var_indirob,
     $._semicolon,
@@ -270,6 +271,10 @@ module.exports = grammar({
      * can count it as a nested delimiter. */
     $._interp_open_bracket,
     $._interp_open_brace,
+    /* zero-width, after a block in braces in a string (`"${$ref}[0]"`): a
+     * subscript, or an arrow that starts one, comes next */
+    $._block_subscript_zw,
+    $._block_arrow_zw,
     /* the opener of a quote that has no closer */
     $._unterminated_quote_open,
     /* zero-width: an expression ends here, by a recovery closer, a fake
@@ -1436,7 +1441,9 @@ module.exports = grammar({
       alias($._array_element_interpolation, $.array_element_expression),
       alias($._hash_element_interpolation, $.hash_element_expression),
     ),
-    // we make any braced variable force to be this rule so it can't get subscripted (good ol' NONASSOC)
+    // `"${name}[0]"` is a variable, then text, so we make any braced variable force to be this rule
+    // so it can't get subscripted (good ol' NONASSOC). A block in braces takes a subscript
+    // (`"${$ref}[0]"`), even in a pattern; the scanner sends one of the markers below for it.
     _braced_scalar: $ => seq(
       '$', choice($.block, $._var_indirob_autoquote), $._NONASSOC
     ),
@@ -1444,30 +1451,37 @@ module.exports = grammar({
       '@', choice($.block, $._var_indirob_autoquote), $._NONASSOC
     ),
 
+    _subscripted_block_scalar: $ => seq('$', alias($._code_deref, $.varname), $._block_subscript_zw),
+    _subscripted_block_array: $ => seq('@', alias($._code_deref, $.varname), $._block_subscript_zw),
+    _arrow_block_scalar: $ => seq('$', alias($._code_deref, $.varname), $._block_arrow_zw),
+    _interp_container: $ => alias(choice($.scalar, $._subscripted_block_scalar), $.container_variable),
+    _interp_slice_container: $ => alias(choice($.array, $._subscripted_block_array), $.slice_container_variable),
+    _interp_ref: $ => choice($.scalar, alias($._arrow_block_scalar, $.scalar)),
+
     _interp_arrow: $ => token.immediate('->'),
 
     _array_element_interpolation: $ => choice(
-      seq(field('array', alias($.scalar, $.container_variable)), interpOpenBracket($), field('index', $._expr), endThen($, ']')),
-      prec.left(TERMPREC.ARROW, seq($.scalar, $._interp_arrow, '[', field('index', $._expr), endThen($, ']'))),
+      seq(field('array', $._interp_container), interpOpenBracket($), field('index', $._expr), endThen($, ']')),
+      prec.left(TERMPREC.ARROW, seq($._interp_ref, $._interp_arrow, '[', field('index', $._expr), endThen($, ']'))),
       // chained subscript: implicit (`$h{a}[0]`) or with an explicit arrow (`$h->{a}->[0]`)
       seq($._subscripted_interpolations, optional($._interp_arrow), interpOpenBracket($), field('index', $._expr), endThen($, ']')),
     ),
     _hash_element_interpolation: $ => choice(
-      seq(field('hash', alias($.scalar, $.container_variable)), interpOpenBrace($), field('key', $._hash_key), endThen($, '}')),
-      prec.left(TERMPREC.ARROW, seq($.scalar, $._interp_arrow, '{', field('key', $._hash_key), endThen($, '}'))),
+      seq(field('hash', $._interp_container), interpOpenBrace($), field('key', $._hash_key), endThen($, '}')),
+      prec.left(TERMPREC.ARROW, seq($._interp_ref, $._interp_arrow, '{', field('key', $._hash_key), endThen($, '}'))),
       // chained subscript: implicit (`$h{a}{b}`) or with an explicit arrow (`$h->{a}->{b}`)
       seq($._subscripted_interpolations, optional($._interp_arrow), interpOpenBrace($), field('key', $._hash_key), endThen($, '}')),
     ),
     _slice_expression_interpolation: $ => choice(
-      seq(field('array', alias($.array, $.slice_container_variable)), interpOpenBracket($), $._expr, endThen($, ']')),
-      seq(field('hash', alias($.array, $.slice_container_variable)), interpOpenBrace($), $._hash_key, endThen($, '}')),
+      seq(field('array', $._interp_slice_container), interpOpenBracket($), $._expr, endThen($, ']')),
+      seq(field('hash', $._interp_slice_container), interpOpenBrace($), $._hash_key, endThen($, '}')),
       prec.left(TERMPREC.ARROW,
-        seq(field('arrayref', $.scalar), $._interp_arrow, '@', '[', $._expr, endThen($, ']'))),
+        seq(field('arrayref', $._interp_ref), $._interp_arrow, '@', '[', $._expr, endThen($, ']'))),
       prec.left(TERMPREC.ARROW,
-        seq(field('hashref', $.scalar), $._interp_arrow, '@', '{', $._hash_key, endThen($, '}'))),
+        seq(field('hashref', $._interp_ref), $._interp_arrow, '@', '{', $._hash_key, endThen($, '}'))),
     ),
-    _scalar_deref_interpolation: $ => prec.left(TERMPREC.ARROW, seq($.scalar, $._interp_arrow, token.immediate('$*'))),
-    _array_deref_interpolation: $ => prec.left(TERMPREC.ARROW, seq(field('arrayref', $.scalar), $._interp_arrow, token.immediate('@*'))),
+    _scalar_deref_interpolation: $ => prec.left(TERMPREC.ARROW, seq($._interp_ref, $._interp_arrow, token.immediate('$*'))),
+    _array_deref_interpolation: $ => prec.left(TERMPREC.ARROW, seq(field('arrayref', $._interp_ref), $._interp_arrow, token.immediate('@*'))),
     _interpolations: $ => choice(
       $.scalar,
       $.arraylen,
