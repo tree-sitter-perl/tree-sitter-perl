@@ -1721,35 +1721,27 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
       if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
       DEBUG("POD started...\n", 0);
 
-      /* Keep going until the linefeed after a line beginning `=cut` */
+      /* Keep going to the end of a line beginning `=cut`. Any character but
+       * a letter ends that word for perl (`=cut=`, `=cut2`). */
       static const char *cut_marker = "=cut";
       int stage = -1;
 
       while (!lexer->eof(lexer)) {
+        if (stage == 4 && !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) break;
+
         if (c == '\r')
           ; /* ignore */
-        else if (stage < 1 && c == '\n')
+        else if (c == '\n')
           stage = 0;
         else if (stage >= 0 && stage < 4 && c == cut_marker[stage])
           stage++;
-        else if (stage == 4 && (c == ' ' || c == '\t'))
-          stage = 5;
-        else if (stage == 4 && c == '\n')
-          stage = 6;
         else
           stage = -1;
 
-        if (stage > 4) break;
-
         ADVANCE_C;
       }
-      if (stage < 6)
-        while (!lexer->eof(lexer)) {
-          if (c == '\n') break;
-
-          ADVANCE_C;
-        }
-      /* If we got this far then either we reached stage 6, or we're at EOF */
+      while (!lexer->eof(lexer) && c != '\n') ADVANCE_C;
+      /* If we got this far then either we passed `=cut`, or we're at EOF */
       TOKEN(TOKEN_POD);
     }
   }
