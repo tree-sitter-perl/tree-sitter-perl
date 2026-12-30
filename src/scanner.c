@@ -2160,8 +2160,8 @@ heredoc_token_handling:
       if (c == '\\' || c == '~' || isidfirst(c)) {
         TOKEN(PERLY_HEREDOC);
       }
-      skip_whitespace(lexer, state);
-      c = lexer->lookahead;
+      // advance, not skip: a skip would move the token's start past the `<<`
+      while (c == ' ' || c == '\t') ADVANCE_C;
       if (c == '\'' || c == '"' || c == '`') {
         TOKEN(PERLY_HEREDOC);
       }

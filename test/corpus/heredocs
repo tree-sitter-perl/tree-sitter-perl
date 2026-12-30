@@ -648,3 +648,38 @@ b
     (heredoc_end))
   (expression_statement
     (number)))
+
+================================================================================
+a blank between << and a quoted delimiter belongs to the token
+:cst
+================================================================================
+print << "EOF";
+hi
+EOF
+--------------------------------------------------------------------------------
+
+0:0  - 2:3    source_file
+0:0  - 0:14     expression_statement
+0:0  - 0:14       ambiguous_function_call_expression
+0:0  - 0:5          function: function
+0:0  - 0:5            "print"
+0:6  - 0:14         arguments: heredoc_token `<< \"EOF\"`
+0:14 - 0:15     ";"
+1:0  - 2:3      heredoc_content
+2:0  - 2:3        heredoc_end `EOF`
+
+================================================================================
+a line end between << and a quote makes it a shift
+================================================================================
+print 1 <<
+"2";
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (binary_expression
+        (number)
+        (interpolated_string_literal
+          (string_content))))))
