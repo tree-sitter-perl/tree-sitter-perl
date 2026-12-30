@@ -577,3 +577,61 @@ END
           (heredoc_token)))))
   (heredoc_content
     (heredoc_end)))
+
+================================================================================
+-> and ** bind tighter than the minus before a word
+================================================================================
+-Neg->new;
+say -Foo::Bar # why
+  ->new;
+-PI ** 2;
+-time ** 2;
+-PI / 2;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (unary_expression
+      (method_call_expression
+        (bareword)
+        (method))))
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (unary_expression
+        (method_call_expression
+          (bareword)
+          (comment)
+          (method)))))
+  (expression_statement
+    (unary_expression
+      (binary_expression
+        (bareword)
+        (number))))
+  (expression_statement
+    (unary_expression
+      (binary_expression
+        (func0op_call_expression)
+        (number))))
+  (expression_statement
+    (binary_expression
+      (autoquoted_bareword)
+      (number))))
+
+================================================================================
+a fat comma quotes the minus too, also in a block or a hash
+================================================================================
+f { -and => [ -not => 1 ] };
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ambiguous_function_call_expression
+      (function)
+      (anonymous_hash_expression
+        (list_expression
+          (autoquoted_bareword)
+          (anonymous_array_expression
+            (list_expression
+              (autoquoted_bareword)
+              (number))))))))

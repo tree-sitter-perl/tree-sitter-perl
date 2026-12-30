@@ -297,6 +297,9 @@ module.exports = grammar({
     $._argument_ahead_zw,
     /* zero-width, between `not` and the parenthesis that makes it a call */
     $._not_paren_ahead_zw,
+    /* zero-width, between a minus and a word that is no string of its own:
+     * `->`, `**` or `=>` follows it (`-Neg->new`). See the scanner. */
+    $._minus_word_ahead_zw,
     /* error condition must always be last; we don't use this in the grammar */
     $._ERROR
   ],
@@ -842,6 +845,9 @@ module.exports = grammar({
     // perly.y calls this `termunop`
     unary_expression: $ => choice(
       prec(TERMPREC.UMINUS, unop_pre('-', $._term)),
+      // `->` and `**` bind tighter than the minus, so `-Neg->new` negates what
+      // the call returns; it does not call `new` on the string '-Neg'
+      prec(TERMPREC.UMINUS, seq(field('operator', '-'), $._minus_word_ahead_zw, field('operand', $._term))),
       prec(TERMPREC.UMINUS, unop_pre('+', $._term)),
       prec(TERMPREC.UMINUS, unop_pre('~', $._term)), // TODO: also ~. when enabled
       prec(TERMPREC.UMINUS, unop_pre('!', $._term)),
@@ -1707,7 +1713,9 @@ module.exports = grammar({
         // minus autoquoting
         prec(TERMPREC.PAREN, seq('-', $._bareword)),
       ),
-      seq(optional($._fat_comma_autoquoted_ahead), optional('-'), $._fat_comma_autoquoted)
+      seq(optional($._fat_comma_autoquoted_ahead), optional('-'), $._fat_comma_autoquoted),
+      // the string takes the minus in; the precedence is over the unary minus
+      prec(TERMPREC.PAREN, seq('-', $._minus_word_ahead_zw, $._fat_comma_autoquoted)),
     ),
     // NOTE - these have zw lookaheads so they override just being read as barewords
     _brace_autoquoted: $ => alias($._brace_autoquoted_token, $.autoquoted_bareword),

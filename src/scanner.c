@@ -124,6 +124,7 @@ enum TokenType {
   TOKEN_AMPER_SIGIL,
   TOKEN_ARGUMENT_AHEAD_ZW,
   TOKEN_NOT_PAREN_AHEAD_ZW,
+  TOKEN_MINUS_WORD_AHEAD_ZW,
   /* error condition is always last */
   TOKEN_ERROR
 };
@@ -1212,6 +1213,20 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
   if (!is_ERROR && valid_symbols[TOKEN_NOT_PAREN_AHEAD_ZW] && c == '(') {
     MARK_END;
     TOKEN(TOKEN_NOT_PAREN_AHEAD_ZW);
+  }
+
+  /* `-word` is a string, but `->` and `**` bind tighter than the minus.  The
+   * mark has to stay in front of the word, so a word before `=>` gets the token
+   * too and is read by the autoquote block on the next call. */
+  if (!is_ERROR && valid_symbols[TOKEN_MINUS_WORD_AHEAD_ZW] && isidfirst(c)) {
+    MARK_END;
+    while (isidcont(c) || c == ':') ADVANCE_C;
+    skip_ws_and_comments(lexer);
+    int32_t c1 = lexer->lookahead;
+    ADVANCE_C;
+    if ((c1 == '-' && c == '>') || (c1 == '*' && c == '*') || (c1 == '=' && c == '>'))
+      TOKEN(TOKEN_MINUS_WORD_AHEAD_ZW);
+    return false;
   }
 
   /* The sigils of a glob, a hash and a sub are operators too after a term.  The

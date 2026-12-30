@@ -4626,6 +4626,35 @@
                 "name": "operator",
                 "content": {
                   "type": "STRING",
+                  "value": "-"
+                }
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_minus_word_ahead_zw"
+              },
+              {
+                "type": "FIELD",
+                "name": "operand",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_term"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "PREC",
+          "value": 22,
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "FIELD",
+                "name": "operator",
+                "content": {
+                  "type": "STRING",
                   "value": "+"
                 }
               },
@@ -11187,6 +11216,27 @@
               "name": "_fat_comma_autoquoted"
             }
           ]
+        },
+        {
+          "type": "PREC",
+          "value": 26,
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "-"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_minus_word_ahead_zw"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_fat_comma_autoquoted"
+              }
+            ]
+          }
         }
       ]
     },
@@ -12561,6 +12611,10 @@
     {
       "type": "SYMBOL",
       "name": "_not_paren_ahead_zw"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_minus_word_ahead_zw"
     },
     {
       "type": "SYMBOL",
