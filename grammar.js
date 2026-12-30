@@ -1628,7 +1628,7 @@ module.exports = grammar({
       choice(
         $._qq_string_content,
         $._nonvar_interpolation_fallbacks,
-        seq(choice('$', '@'), choice(/[^\\]/, $._no_interp_backslash_zw)), // no variables interpolate AT ALL
+        choice('$', '@'), // no variables interpolate AT ALL
         $.escape_sequence,
         $.escaped_delimiter,
       )

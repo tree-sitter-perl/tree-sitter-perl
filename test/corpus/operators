@@ -1269,3 +1269,39 @@ not $a, $b;
           (varname))
         (scalar
           (varname))))))
+
+================================================================================
+transliteration - a sigil is a plain character, also next to the delimiter
+================================================================================
+$x =~ tr/=/$/;
+$x =~ tr/@/=/r;
+$x =~ tr{a$}{$@};
+f();
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (scalar
+        (varname))
+      (transliteration_expression
+        (transliteration_content)
+        (replacement))))
+  (expression_statement
+    (binary_expression
+      (scalar
+        (varname))
+      (transliteration_expression
+        (transliteration_content)
+        (replacement)
+        (transliteration_modifiers))))
+  (expression_statement
+    (binary_expression
+      (scalar
+        (varname))
+      (transliteration_expression
+        (transliteration_content)
+        (replacement))))
+  (expression_statement
+    (function_call_expression
+      (function))))

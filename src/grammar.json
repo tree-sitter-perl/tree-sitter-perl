@@ -10790,33 +10790,15 @@
             "name": "_nonvar_interpolation_fallbacks"
           },
           {
-            "type": "SEQ",
+            "type": "CHOICE",
             "members": [
               {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "$"
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "@"
-                  }
-                ]
+                "type": "STRING",
+                "value": "$"
               },
               {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "PATTERN",
-                    "value": "[^\\\\]"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_no_interp_backslash_zw"
-                  }
-                ]
+                "type": "STRING",
+                "value": "@"
               }
             ]
           },
