@@ -22,6 +22,7 @@ int main(void) {
   TSPQuote quote;
   memset(&quote, 0xAA, sizeof quote);
   quote.open = '(', quote.close = ')', quote.count = 2, quote.escaped = true;
+  quote.x_flag = X_PRESENT, quote.in_class = false, quote.in_comment = true;
   array_reserve(&state->quotes, 1);
   memcpy(state->quotes.contents, &quote, sizeof quote);
   state->quotes.size = 1;
@@ -38,7 +39,7 @@ int main(void) {
   static const unsigned char want[] = {
     1,                                      /* one quote */
     '(', 0, 0, 0, ')', 0, 0, 0, 2, 0, 0, 0, /* open, close, count */
-    1,                                      /* escaped */
+    1 | 1 << 2 | X_PRESENT << 3,           /* escaped, in_comment, x_flag */
     HEREDOC_START, 1,                       /* one heredoc */
     1, 0, 1,                                /* interpolates, indents, started */
     2, 0, 0, 0, 'E', 0, 0, 0, 'O', 0, 0, 0, /* its delimiter, no further than its length */
@@ -52,7 +53,8 @@ int main(void) {
   LexerState *back = tree_sitter_perl_external_scanner_create();
   tree_sitter_perl_external_scanner_deserialize(back, saved, size);
   TSPQuote *q = array_get(&back->quotes, 0);
-  check("loaded quote", back->quotes.size == 1 && q->open == '(' && q->close == ')' && q->count == 2 && q->escaped);
+  check("loaded quote", back->quotes.size == 1 && q->open == '(' && q->close == ')' && q->count == 2 && q->escaped &&
+                            q->x_flag == X_PRESENT && !q->in_class && q->in_comment);
   HeredocEntry *e = &back->heredoc_queue[0];
   check("loaded heredoc", back->heredoc_count == 1 && back->heredoc_state == HEREDOC_START && e->interpolates &&
                               !e->indents && e->started && tspstring_eq(&e->delim, &entry->delim));
