@@ -105,6 +105,8 @@ enum TokenType {
   /* a subscript opener glued to an interpolated variable */
   TOKEN_INTERP_OPEN_BRACKET,
   TOKEN_INTERP_OPEN_BRACE,
+  TOKEN_BLOCK_SUBSCRIPT,
+  TOKEN_BLOCK_ARROW,
   /* the opener of a quote that has no closer */
   TOKEN_UNTERMINATED_QUOTE,
   /* zero-width: the grammar asks for this before any recovery closer or fake
@@ -1030,6 +1032,26 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
 
   /* we use this to force tree-sitter to stay on the error branch of a nonassoc
    * operator */
+  /* `"${ BLOCK }[0]"` is a subscript, whatever is in the brackets; perl's
+   * intuit_more guess is for names only. */
+  if (!is_ERROR && valid_symbols[TOKEN_BLOCK_SUBSCRIPT]) {
+    MARK_END;
+    if (c == '[' || c == '{') TOKEN(TOKEN_BLOCK_SUBSCRIPT);
+    if (c == '-' && valid_symbols[TOKEN_BLOCK_ARROW]) {
+      ADVANCE_C;
+      if (c == '>') {
+        ADVANCE_C;
+        bool subscript = c == '[' || c == '{';
+        if (c == '@' || c == '$') {  // a postfix dereference or slice
+          bool array = c == '@';
+          ADVANCE_C;
+          subscript = c == '*' || (array && (c == '[' || c == '{'));
+        }
+        if (subscript) TOKEN(TOKEN_BLOCK_ARROW);
+      }
+      TOKEN(TOKEN_NONASSOC);
+    }
+  }
   if (!is_ERROR && valid_symbols[TOKEN_NONASSOC]) TOKEN(TOKEN_NONASSOC);
 
   /* Regex and transliteration flags, glued to the closing delimiter.  They are
