@@ -197,19 +197,21 @@ static bool closer_opens_next_string(TSLexer *lexer, int32_t quote, bool crossed
  * budget: bytes to look through, or -1 for all of them.  Running out counts
  * as unterminated.
  *
+ * depth: how many closers a paired opener still waits for.
+ *
  * bare: a ' or " string, not a quote-like operator's delimiter.  Its closer
  * also has to read as one (tsp_quote_closer.h).
  *
  * MUST follow MARK_END, or the lookahead extends the token.
  */
 typedef enum { QUOTE_CLOSED, QUOTE_RAN_TO_EOF, QUOTE_GAVE_UP } QuoteAhead;
-static QuoteAhead quote_closer_ahead(TSLexer *lexer, int32_t opener, bool bare, long budget) {
+static QuoteAhead quote_closer_ahead(TSLexer *lexer, int32_t opener, int depth, bool bare,
+                                     long budget) {
   int32_t closer = close_for_open(opener);
   bool paired = closer != 0;
   if (!paired)
     closer = opener;
 
-  int depth = 1;
   bool crossed_line = false;
   int32_t before[2] = {0, 0};
 
@@ -258,9 +260,14 @@ typedef struct {
    * delimiter before it parses the block, so the code sees `f("x")`. Such a
    * string closes on `\"` as well. */
   bool escaped;
+  /* For the pattern of a match or a substitution: whether it has the x flag,
+   * asked at its first `#`; whether we are in a [character class]; whether the
+   * last token was the `#` of a comment. */
+  enum XFlag { X_NOT_ASKED, X_ABSENT, X_PRESENT } x_flag;
+  bool in_class, in_comment;
 } TSPQuote;
 
-static TSPQuote tspquote_new() { return (TSPQuote){0, 0, 0, false}; }
+static TSPQuote tspquote_new() { return (TSPQuote){0}; }
 
 enum HeredocState { HEREDOC_NONE, HEREDOC_START, HEREDOC_UNKNOWN, HEREDOC_CONTINUE, HEREDOC_END };
 
@@ -318,6 +325,8 @@ typedef struct {
  * that found it unclosed passed every later candidate. */
 #define UNCLOSED_DELIM_BUDGET 4096
 
+static void skip_ws_and_comments(TSLexer *lexer);
+
 static bool delim_is_unclosed(LexerState *state, int32_t opener) {
   return opener > 0 && opener < 128 && (state->unclosed_delims[opener >> 6] >> (opener & 63) & 1);
 }
@@ -329,7 +338,7 @@ static bool quote_terminated(TSLexer *lexer, LexerState *state, int32_t opener, 
       return false;
     budget = UNCLOSED_DELIM_BUDGET;
   }
-  QuoteAhead ahead = quote_closer_ahead(lexer, opener, bare, budget);
+  QuoteAhead ahead = quote_closer_ahead(lexer, opener, 1, bare, budget);
   if (ahead == QUOTE_CLOSED)
     return true;
   if (opener > 0 && opener < 128 && ahead == QUOTE_RAN_TO_EOF)
@@ -393,6 +402,27 @@ static bool lexerstate_is_quote_closed(LexerState *state, int32_t idx) {
 
 static void lexerstate_pop_quote(LexerState *state, int32_t idx) {
   array_erase(&state->quotes, idx - 1);
+}
+
+/* Pure lookahead, from inside the pattern of `q`: do its flags hold an x?  They
+ * come after the closer, and in a substitution after the replacement. */
+static bool pattern_has_x_flag(TSLexer *lexer, const TSPQuote *q, bool substitution) {
+  int32_t opener = q->open ? q->open : q->close;
+  if (quote_closer_ahead(lexer, opener, q->count + 1, false, -1) != QUOTE_CLOSED) return false;
+  lexer->advance(lexer, false);
+  if (substitution) {
+    if (q->open) {
+      // a `#` right behind the first pair is a delimiter, not a comment
+      if (lexer->lookahead != '#') skip_ws_and_comments(lexer);
+      opener = lexer->lookahead;
+      lexer->advance(lexer, false);
+    }
+    if (quote_closer_ahead(lexer, opener, 1, false, -1) != QUOTE_CLOSED) return false;
+    lexer->advance(lexer, false);
+  }
+  for (; lexer->lookahead >= 'a' && lexer->lookahead <= 'z'; lexer->advance(lexer, false))
+    if (lexer->lookahead == 'x') return true;
+  return false;
 }
 
 static bool lexerstate_is_paired_delimiter(LexerState *state) {
@@ -762,7 +792,7 @@ static bool is_interpolation_escape(int32_t c) { return c < 256 && tsp_strchr("$
  */
 #define SAVE(value) (memcpy(&buffer[size], &(value), sizeof(value)), size += sizeof(value))
 #define LOAD(value) (memcpy(&(value), &buffer[size], sizeof(value)), size += sizeof(value))
-#define SERIALIZED_QUOTE_SIZE (3 * (int)sizeof(int32_t) + (int)sizeof(bool))
+#define SERIALIZED_QUOTE_SIZE (3 * (int)sizeof(int32_t) + 1 /* flags */)
 #define SER_FIXED_OVERHEAD \
   (1 /* quote_count   */ + 1 /* ended_line */ + 1 /* any unclosed_delims */ + 16 /* unclosed_delims */ + \
    1 /* heredoc_state */ + 1 /* heredoc_count */ + \
@@ -787,7 +817,8 @@ unsigned int tree_sitter_perl_external_scanner_serialize(void *payload, char *bu
     SAVE(q->open);
     SAVE(q->close);
     SAVE(q->count);
-    SAVE(q->escaped);
+    uint8_t flags = q->escaped | q->in_class << 1 | q->in_comment << 2 | q->x_flag << 3;
+    SAVE(flags);
   }
 
   // Serialize the heredoc consume state, then the whole pending FIFO queue:
@@ -835,7 +866,12 @@ void tree_sitter_perl_external_scanner_deserialize(void *payload, const char *bu
         LOAD(q->open);
         LOAD(q->close);
         LOAD(q->count);
-        LOAD(q->escaped);
+        uint8_t flags;
+        LOAD(flags);
+        q->escaped = flags & 1;
+        q->in_class = flags >> 1 & 1;
+        q->in_comment = flags >> 2 & 1;
+        q->x_flag = flags >> 3;
       }
     }
 
@@ -900,6 +936,25 @@ static bool field_declares(TSLexer *lexer) {
     default:
       return false;
   }
+}
+
+/* Read the text of a comment in a pattern, up to `end` or the closer: the
+ * delimiter ends the pattern even in there, and pairs of it are counted. */
+static bool read_pattern_comment(TSLexer *lexer, LexerState *state, int32_t end) {
+  bool any = false;
+  while (!lexer->eof(lexer) && lexer->lookahead != end) {
+    int32_t c = lexer->lookahead;
+    int32_t opener = lexerstate_is_quote_opener(state, c);
+    int32_t closer = opener ? 0 : lexerstate_is_quote_closer(state, c);
+    if (closer && lexerstate_is_quote_closed(state, closer)) break;
+    if (opener) lexerstate_saw_opener(state, opener);
+    if (closer) lexerstate_saw_closer(state, closer);
+    move(lexer, state, false);
+    // an escaped delimiter doesn't count
+    if (c == '\\' && !lexer->eof(lexer) && lexer->lookahead != end) move(lexer, state, false);
+    any = true;
+  }
+  return any;
 }
 
 static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symbols) {
@@ -1117,6 +1172,18 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
   bool wants_quote_content =
     !is_ERROR && (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT] ||
                   valid_symbols[TOKEN_ATTRIBUTE_VALUE]);
+  /* perl's scan_const: a pattern's comments don't interpolate, and there are
+   * none in a character class. An interpolated variable ends the class for it. */
+  TSPQuote *pattern =
+    !is_ERROR && valid_symbols[TOKEN_DOLLAR_IN_REGEXP] && valid_symbols[TOKEN_QQ_STRING_CONTENT] && state->quotes.size
+      ? array_back(&state->quotes)
+      : NULL;
+  if (pattern && (valid_symbols[TOKEN_INTERP_OPEN_BRACKET] || valid_symbols[TOKEN_INTERP_OPEN_BRACE]))
+    pattern->in_class = false;
+  if (pattern && pattern->in_comment) {
+    pattern->in_comment = false;
+    if (read_pattern_comment(lexer, state, '\n')) TOKEN(TOKEN_QQ_STRING_CONTENT);
+  }
   if (!wants_quote_content) crossed_newline = skip_ws_to_eol(lexer, state);
   /* heredocs override everything, so they must be here before */
   if (valid_symbols[TOKEN_HEREDOC_START]) {
@@ -1720,6 +1787,7 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
      * bypasses it. */
     int32_t qi = lexerstate_is_quote_opener(state, open);
     if (qi) lexerstate_saw_opener(state, qi);
+    if (open == '[' && state->quotes.size) array_back(&state->quotes)->in_class = true;
     TOKEN(open == '[' ? TOKEN_REGEXP_OPEN_BRACKET : TOKEN_REGEXP_OPEN_BRACE);
   }
 
@@ -1962,6 +2030,7 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
   if (valid_symbols[TOKEN_Q_STRING_CONTENT] || valid_symbols[TOKEN_QQ_STRING_CONTENT]) {
     bool is_qq = valid_symbols[TOKEN_QQ_STRING_CONTENT];
     bool valid = false;
+    int32_t before[2] = {0, 0};
 
     while (!lexer->eof(lexer)) {
       if (c == '\\') break;
@@ -1978,6 +2047,30 @@ static bool scan_token(LexerState *state, TSLexer *lexer, const bool *valid_symb
         } else if (is_qq && is_interpolation_escape(c))
           break;
       }
+
+      if (pattern && c == '#' && !pattern->in_class) {
+        bool in_group = before[1] == '(' && before[0] == '?';  // `(?# ... )`
+        if (!in_group && pattern->x_flag == X_NOT_ASKED) {
+          // asking runs past the token, so the `#` is one of its own
+          if (valid) break;
+          ADVANCE_C;
+          MARK_END;
+          bool substitution =
+            valid_symbols[TOKEN_QUOTELIKE_MIDDLE_CLOSE] || valid_symbols[TOKEN_QUOTELIKE_MIDDLE_SKIP];
+          pattern->in_comment = pattern_has_x_flag(lexer, pattern, substitution);
+          pattern->x_flag = pattern->in_comment ? X_PRESENT : X_ABSENT;
+          TOKEN(TOKEN_QQ_STRING_CONTENT);
+        }
+        if (in_group || pattern->x_flag == X_PRESENT) {
+          valid = true;
+          read_pattern_comment(lexer, state, in_group ? ')' : '\n');
+          c = lexer->lookahead;
+          continue;
+        }
+      }
+      if (pattern && c == '[') pattern->in_class = true;
+      if (pattern && c == ']') pattern->in_class = false;
+      before[1] = before[0], before[0] = c;
 
       valid = true;
       ADVANCE_C;

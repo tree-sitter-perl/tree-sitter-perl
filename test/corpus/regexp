@@ -578,3 +578,87 @@ m/\$x{$n}/;
         (escape_sequence)
         (scalar
           (varname))))))
+
+================================================================================
+Comments in a pattern with the x flag do not interpolate
+================================================================================
+$x =~ s/a   # can't contain '@{'
+  /b/x;
+$x =~ m{ a # $h{x}
+  $v [#$w] # $w
+  $w }x;
+s{a # @{} } {$b # $c}gx;
+/[$v#$w
+]/x;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (scalar
+        (varname))
+      (substitution_regexp
+        (regexp_content)
+        (replacement)
+        (substitution_regexp_modifiers))))
+  (expression_statement
+    (binary_expression
+      (scalar
+        (varname))
+      (match_regexp
+        (regexp_content
+          (scalar
+            (varname))
+          (scalar
+            (varname))
+          (scalar
+            (varname)))
+        (match_regexp_modifiers))))
+  (expression_statement
+    (substitution_regexp
+      (regexp_content)
+      (replacement
+        (scalar
+          (varname))
+        (scalar
+          (varname)))
+      (substitution_regexp_modifiers)))
+  (expression_statement
+    (match_regexp
+      (regexp_content
+        (scalar
+          (varname)))
+      (match_regexp_modifiers))))
+
+================================================================================
+A # without the x flag is a plain character
+================================================================================
+qr/a # $w/;
+s/a # $w/x/;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (quoted_regexp
+      (regexp_content
+        (scalar
+          (varname)))))
+  (expression_statement
+    (substitution_regexp
+      (regexp_content
+        (scalar
+          (varname)))
+      (replacement))))
+
+================================================================================
+A (?# comment) in a pattern does not interpolate
+================================================================================
+qr/a(?# $w @{ )$w/;
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (quoted_regexp
+      (regexp_content
+        (scalar
+          (varname))))))
